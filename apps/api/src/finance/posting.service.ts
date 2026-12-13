@@ -123,10 +123,14 @@ export class PostingService {
     try {
       return { entryId: await this.db.run(t, work), replay: false };
     } catch (err) {
+      // A concurrent request with the same key may have committed first. Its effect can surface here as
+      // any error (a unique violation, or a business check such as "already reversed"), so whenever the
+      // key now exists, answer with the winner's result.
+      const winner = await this.findByKey(t, idempotencyKey);
+      if (winner) return { entryId: winner, replay: true };
       const pg = pgCode(err);
-      if (pg.code === '23505' && pg.constraint === 'journal_entry_company_idem_uq') {
-        const winner = await this.findByKey(t, idempotencyKey);
-        if (winner) return { entryId: winner, replay: true };
+      if (pg.code === '23505' && pg.constraint === 'journal_entry_reverses_uq') {
+        throw new AppError(409, 'already_reversed', 'This entry has already been reversed');
       }
       throw err;
     }

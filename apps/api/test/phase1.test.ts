@@ -325,11 +325,8 @@ describe('Ledger core', () => {
     const dup = await client(app, hsOwner).post(`/accounts/${accountId}/opening-balance`, { amount: '5', date: '2026-12-01' }, key());
     expect(dup.status).toBe(409);
 
-    const c = new pg.Client({ connectionString: OWNER_URL });
-    await c.connect();
-    const { rows } = await c.query(`select opening_entry_id from money_account where id = $1`, [accountId]);
-    await c.end();
-    const entryId = rows[0].opening_entry_id as string;
+    const entryId = (await client(app, hsOwner).get('/accounts')).body[0].openingEntryId as string;
+    expect(entryId).toBeTruthy();
 
     // Four simultaneous clicks with the same key post one reversal.
     const k = key();

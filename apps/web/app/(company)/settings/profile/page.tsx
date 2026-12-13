@@ -1,0 +1,103 @@
+'use client';
+import type { CompanyProfile } from '@seds/contracts';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { type FormEvent, useEffect, useState } from 'react';
+import { Alert, Button, Card, Field, Input, PageHeader, Spinner, Textarea } from '@/components/ui';
+import { api, errorMessage, fieldErrors } from '@/lib/api';
+
+export default function ProfilePage() {
+  const qc = useQueryClient();
+  const { data: profile, isLoading } = useQuery({ queryKey: ['profile'], queryFn: api.company.profile });
+  const [form, setForm] = useState({ address: '', phones: '', email: '', bankDetails: '', documentFooter: '' });
+  const [saved, setSaved] = useState(false);
+
+  useEffect(() => {
+    if (profile) {
+      setForm({
+        address: profile.address ?? '',
+        phones: profile.phones.join(', '),
+        email: profile.email ?? '',
+        bankDetails: profile.bankDetails ?? '',
+        documentFooter: profile.documentFooter ?? '',
+      });
+    }
+  }, [profile]);
+
+  const refresh = (p: CompanyProfile) => {
+    qc.setQueryData(['profile'], p);
+    void qc.invalidateQueries({ queryKey: ['me'] });
+  };
+
+  const save = useMutation({
+    mutationFn: () =>
+      api.company.updateProfile({
+        address: form.address || null,
+        phones: form.phones.split(',').map((p) => p.trim()).filter(Boolean),
+        email: form.email || null,
+        bankDetails: form.bankDetails || null,
+        documentFooter: form.documentFooter || null,
+      }),
+    onSuccess: (p) => {
+      refresh(p);
+      setSaved(true);
+    },
+  });
+  const logo = useMutation({ mutationFn: (f: File) => api.company.uploadLogo(f, f.name), onSuccess: refresh });
+
+  if (isLoading || !profile) return <Spinner />;
+  const errs = fieldErrors(save.error);
+
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    setSaved(false);
+    save.mutate();
+  }
+
+  return (
+    <>
+      <PageHeader title="Company profile" subtitle="Shown on the dashboard and on every quotation, receipt, voucher and statement." />
+      <div className="grid gap-6 lg:grid-cols-3">
+        <Card title="Logo">
+          <div className="flex flex-col items-center gap-4">
+            {profile.logoUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={profile.logoUrl} alt={`${profile.name} logo`} className="h-28 w-28 rounded object-contain" />
+            ) : (
+              <div className="flex h-28 w-28 items-center justify-center rounded bg-slate-100 text-sm text-slate-500">No logo</div>
+            )}
+            <label className="cursor-pointer text-sm font-medium text-brand-700">
+              Upload PNG, JPEG or WebP (max 2 MB)
+              <input type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={(e) => e.target.files?.[0] && logo.mutate(e.target.files[0])} />
+            </label>
+            {logo.error && <Alert>{errorMessage(logo.error)}</Alert>}
+          </div>
+        </Card>
+        <Card title={`${profile.name} (${profile.code})`} className="lg:col-span-2">
+          <form onSubmit={submit} className="space-y-4">
+            {save.error && <Alert>{errorMessage(save.error)}</Alert>}
+            {saved && <Alert tone="success">Saved.</Alert>}
+            <Field label="Office address" error={errs.address}>
+              <Textarea rows={2} value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} />
+            </Field>
+            <Field label="Phone numbers" hint="Separate with commas" error={errs.phones ?? errs['phones.0']}>
+              <Input value={form.phones} onChange={(e) => setForm({ ...form, phones: e.target.value })} />
+            </Field>
+            <Field label="Email" error={errs.email}>
+              <Input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
+            </Field>
+            <Field label="Bank details (optional)" error={errs.bankDetails}>
+              <Textarea rows={2} value={form.bankDetails} onChange={(e) => setForm({ ...form, bankDetails: e.target.value })} />
+            </Field>
+            <Field label="Document footer (optional)" error={errs.documentFooter}>
+              <Textarea rows={2} value={form.documentFooter} onChange={(e) => setForm({ ...form, documentFooter: e.target.value })} />
+            </Field>
+            <p className="text-xs text-slate-500">The registered company name is changed by SEDS.</p>
+            <Button type="submit" disabled={save.isPending}>
+              Save profile
+            </Button>
+          </form>
+        </Card>
+      </div>
+    </>
+  );
+}

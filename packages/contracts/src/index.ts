@@ -244,6 +244,8 @@ export const MoneyAccount = z.object({
   ledgerAccountId: Id,
   openingBalance: Money,
   openingDate: z.string().nullable(),
+  /** The journal entry that posted the opening balance; reverse it to correct the amount. */
+  openingEntryId: Id.nullable(),
   balance: z.string(),
 });
 export type MoneyAccount = z.infer<typeof MoneyAccount>;

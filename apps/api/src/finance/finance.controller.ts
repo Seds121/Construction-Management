@@ -41,6 +41,7 @@ export class FinanceController {
         ledgerAccountId: moneyAccount.ledgerAccountId,
         openingBalance: moneyAccount.openingBalance,
         openingDate: moneyAccount.openingDate,
+        openingEntryId: moneyAccount.openingEntryId,
         // Explicit table names: inside the subquery an unqualified column would bind to journal_line.
         balance: sql<string>`coalesce((select sum(jl.debit - jl.credit) from journal_line jl
           where jl.company_id = "money_account"."company_id" and jl.ledger_account_id = "money_account"."ledger_account_id"), 0)::numeric(14,2)::text`,
