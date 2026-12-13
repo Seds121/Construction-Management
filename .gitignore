@@ -8,7 +8,8 @@ dist
 .env.*
 !.env.example
 coverage
-storage/
+/storage/
+apps/api/storage/
 apps/mobile/ios
 apps/mobile/android
 apps/web/next-env.d.ts
