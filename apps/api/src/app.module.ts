@@ -1,0 +1,48 @@
+import { type DynamicModule, Module } from '@nestjs/common';
+import { APP_FILTER, APP_GUARD } from '@nestjs/core';
+import { ThrottlerModule } from '@nestjs/throttler';
+import { AccessGuard } from './auth/access.guard';
+import { AccessLoader } from './auth/access-loader.service';
+import { AuthController } from './auth/auth.controller';
+import { AuthService } from './auth/auth.service';
+import { PasswordService, TokensService } from './auth/tokens.service';
+import { ErrorFilter } from './common/errors';
+import { CompanyController } from './company/company.controller';
+import { CONFIG, type Config } from './config';
+import { DbModule } from './db/db.module';
+import { FinanceController } from './finance/finance.controller';
+import { PostingService } from './finance/posting.service';
+import { PlatformController } from './platform/platform.controller';
+import { PlatformService } from './platform/platform.service';
+import { RolesController } from './roles/roles.controller';
+import { FilesController } from './storage/files.controller';
+import { StorageService } from './storage/storage.service';
+import { UsersController } from './users/users.controller';
+
+@Module({})
+export class AppModule {
+  static forRoot(config: Config): DynamicModule {
+    const configModule: DynamicModule = {
+      module: class ConfigModule {},
+      global: true,
+      providers: [{ provide: CONFIG, useValue: config }],
+      exports: [CONFIG],
+    };
+    return {
+      module: AppModule,
+      imports: [configModule, DbModule, ThrottlerModule.forRoot([{ ttl: 60_000, limit: config.LOGIN_RATE_LIMIT_PER_MINUTE }])],
+      controllers: [AuthController, PlatformController, CompanyController, UsersController, RolesController, FinanceController, FilesController],
+      providers: [
+        TokensService,
+        PasswordService,
+        AccessLoader,
+        AuthService,
+        StorageService,
+        PlatformService,
+        PostingService,
+        { provide: APP_GUARD, useClass: AccessGuard },
+        { provide: APP_FILTER, useClass: ErrorFilter },
+      ],
+    };
+  }
+}

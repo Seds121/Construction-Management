@@ -1,0 +1,13 @@
+node_modules
+dist
+.next
+.turbo
+.expo
+*.tsbuildinfo
+.env
+.env.*
+!.env.example
+coverage
+storage/
+apps/mobile/ios
+apps/mobile/android
