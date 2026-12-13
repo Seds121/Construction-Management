@@ -28,7 +28,7 @@ async function main() {
     const verb = exists.rowCount ? 'ALTER' : 'CREATE';
     const pw = await admin.query('SELECT quote_literal($1) AS q', [password]);
     await admin.query(`${verb} ROLE ${name} LOGIN ${extra} PASSWORD ${pw.rows[0].q}`);
-    console.log(`${verb.toLowerCase()}d role ${name}`);
+    console.log(`${verb === 'CREATE' ? 'created' : 'updated'} role ${name}`);
   }
   const db = await admin.query('SELECT 1 FROM pg_database WHERE datname = $1', [dbName]);
   if (!db.rowCount) {

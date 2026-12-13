@@ -81,7 +81,7 @@ export function Badge({ children, tone = 'slate' }: { children: ReactNode; tone?
   return (
     <span
       className={cx(
-        'inline-flex rounded-full px-2 py-0.5 text-xs font-medium',
+        'inline-flex shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium',
         tone === 'slate' && 'bg-slate-100 text-slate-700',
         tone === 'green' && 'bg-green-100 text-green-800',
         tone === 'red' && 'bg-red-100 text-red-800',
