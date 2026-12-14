@@ -25,17 +25,17 @@ function PayRow({ r, month }: { r: SalaryRecord; month: string }) {
   });
   return (
     <form
-      className="flex flex-wrap items-center gap-2"
+      className="grid min-w-[30rem] grid-cols-[7rem_9.5rem_8rem_auto] items-center gap-2"
       onSubmit={(e: FormEvent) => {
         e.preventDefault();
         pay.mutate();
       }}
     >
-      <Input className="w-28" inputMode="decimal" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} aria-label="Amount" />
-      <Input className="w-36" type="date" value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} aria-label="Date" />
-      <div className="w-32"><MethodSelect value={f.method} onChange={(m) => setF({ ...f, method: m })} /></div>
+      <Input inputMode="decimal" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} aria-label="Amount" />
+      <Input type="date" value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} aria-label="Date" />
+      <MethodSelect value={f.method} onChange={(m) => setF({ ...f, method: m })} />
       <Button type="submit" disabled={pay.isPending}>Pay</Button>
-      {pay.error && <span className="text-xs text-red-700">{errorMessage(pay.error)}</span>}
+      {pay.error && <span className="col-span-4 text-xs text-red-700">{errorMessage(pay.error)}</span>}
     </form>
   );
 }
@@ -97,9 +97,9 @@ export default function SalariesPage() {
               <tr key={r.id} className={r.status === 'reversed' ? 'opacity-50' : undefined}>
                 <td className="px-2 py-2"><Link className="text-brand-700 hover:underline" href={`/employees/${r.employee.id}`}>{r.employee.name}</Link></td>
                 <td className="px-2 py-2">{r.employee.designation}</td>
-                <td className="px-2 py-2">{formatPKR(r.amount)}</td>
-                <td className="px-2 py-2">{formatPKR(r.paid)}</td>
-                <td className="px-2 py-2">{formatPKR(r.due)}</td>
+                <td className="whitespace-nowrap px-2 py-2">{formatPKR(r.amount)}</td>
+                <td className="whitespace-nowrap px-2 py-2">{formatPKR(r.paid)}</td>
+                <td className="whitespace-nowrap px-2 py-2">{formatPKR(r.due)}</td>
                 <td className="px-2 py-2">{r.status === 'reversed' ? <Badge tone="red">reversed</Badge> : <Badge tone={TONE[r.salaryStatus]}>{r.salaryStatus}</Badge>}</td>
                 <td className="px-2 py-2">{can('salary.manage') && r.status === 'posted' && r.due !== '0.00' && <PayRow r={r} month={m} />}</td>
               </tr>
