@@ -7,6 +7,34 @@
  * through the token callbacks; a 401 triggers one refresh and a retry.
  */
 import type {
+  ApplyAdvanceInput,
+  Assignment,
+  AssignmentInput,
+  CatalogItem,
+  CatalogItemInput,
+  MaterialPrice,
+  Measurement,
+  MeasurementInput,
+  PaymentMethod,
+  Purchase,
+  PurchaseInput,
+  PurchaseListItem,
+  PurchaseReturnInput,
+  Supplier,
+  SupplierInput,
+  SupplierPayment,
+  SupplierPaymentInput,
+  SupplierStatement,
+  Team,
+  TeamInput,
+  TeamLedger,
+  TeamPayment,
+  TeamPaymentInput,
+  Transfer,
+  TransferInput,
+  TransferSource,
+  UpdateSupplierInput,
+  UpdateTeamInput,
   AllocateReceiptInput,
   ApiError,
   Attachment,
@@ -101,6 +129,32 @@ export interface ReceiptListItem {
   status: Receipt['status'];
   customer: Receipt['customer'];
   project: Receipt['project'];
+}
+
+type Ref = { id: string; code: string; name: string };
+export interface TeamPaymentListItem {
+  id: string;
+  number: string;
+  date: string;
+  amount: string;
+  method: PaymentMethod;
+  status: 'posted' | 'reversed';
+  workReference: string | null;
+  team: Ref;
+  project: Ref;
+}
+export interface SupplierPaymentListItem {
+  id: string;
+  number: string;
+  date: string;
+  amount: string;
+  method: PaymentMethod;
+  reference: string | null;
+  status: 'posted' | 'reversed';
+  supplier: Ref;
+}
+export interface PurchaseList extends Paged<PurchaseListItem> {
+  totals: { total: string; outstanding: string };
 }
 
 export interface CustomerDetail extends Customer {
@@ -294,6 +348,62 @@ export function createApiClient(opts: ClientOptions) {
       allocate: (id: string, input: AllocateReceiptInput) => post<Receipt>(`/receipts/${id}/allocate`, input),
       reverse: (id: string, input: ReverseEntryInput, idempotencyKey: string) => post<Receipt>(`/receipts/${id}/reverse`, input, idem(idempotencyKey)),
       documentPath: (id: string, format?: 'html') => `/receipts/${id}/document${qs({ format })}`,
+    },
+    teams: {
+      trades: () => get<CatalogItem[]>('/trade-categories'),
+      addTrade: (input: CatalogItemInput) => post<CatalogItem>('/trade-categories', input),
+      updateTrade: (id: string, input: Partial<CatalogItemInput>) => patch<CatalogItem>(`/trade-categories/${id}`, input),
+      list: (q?: Query) => get<Paged<Team>>(`/teams${qs(q)}`),
+      get: (id: string) => get<Team>(`/teams/${id}`),
+      create: (input: TeamInput) => post<Team>('/teams', input),
+      update: (id: string, input: UpdateTeamInput) => patch<Team>(`/teams/${id}`, input),
+      ledger: (id: string) => get<TeamLedger>(`/teams/${id}/ledger`),
+      assignments: (q?: Query) => get<Assignment[]>(`/assignments${qs(q)}`),
+      assign: (input: AssignmentInput) => post<Assignment>('/assignments', input),
+      updateAssignment: (id: string, input: { status?: 'active' | 'closed'; scope?: string | null; estimatedQty?: string | null }) => patch<Assignment>(`/assignments/${id}`, input),
+      work: (q?: Query) => get<Measurement[]>(`/work-measurements${qs(q)}`),
+      addWork: (input: MeasurementInput, idempotencyKey: string) => post<Measurement>('/work-measurements', input, idem(idempotencyKey)),
+      reverseWork: (id: string, input: ReverseEntryInput, idempotencyKey: string) => post<Measurement>(`/work-measurements/${id}/reverse`, input, idem(idempotencyKey)),
+      payments: (q?: Query) => get<Paged<TeamPaymentListItem>>(`/team-payments${qs(q)}`),
+      payment: (id: string) => get<TeamPayment>(`/team-payments/${id}`),
+      pay: (input: TeamPaymentInput, idempotencyKey: string) => post<TeamPayment>('/team-payments', input, idem(idempotencyKey)),
+      reversePayment: (id: string, input: ReverseEntryInput, idempotencyKey: string) => post<TeamPayment>(`/team-payments/${id}/reverse`, input, idem(idempotencyKey)),
+      paymentDocumentPath: (id: string, format?: 'html') => `/team-payments/${id}/document${qs({ format })}`,
+    },
+    suppliers: {
+      materials: () => get<CatalogItem[]>('/materials'),
+      addMaterial: (input: CatalogItemInput) => post<CatalogItem>('/materials', input),
+      updateMaterial: (id: string, input: Partial<CatalogItemInput>) => patch<CatalogItem>(`/materials/${id}`, input),
+      prices: (materialId: string, q?: Query) => get<MaterialPrice[]>(`/materials/${materialId}/prices${qs(q)}`),
+      list: (q?: Query) => get<Paged<Supplier>>(`/suppliers${qs(q)}`),
+      get: (id: string) => get<Supplier>(`/suppliers/${id}`),
+      create: (input: SupplierInput) => post<Supplier>('/suppliers', input),
+      update: (id: string, input: UpdateSupplierInput) => patch<Supplier>(`/suppliers/${id}`, input),
+      statement: (id: string, q?: Query) => get<SupplierStatement>(`/suppliers/${id}/statement${qs(q)}`),
+      statementPath: (id: string, q?: Query) => `/suppliers/${id}/statement/document${qs(q)}`,
+    },
+    purchases: {
+      list: (q?: Query) => get<PurchaseList>(`/purchases${qs(q)}`),
+      get: (id: string) => get<Purchase>(`/purchases/${id}`),
+      create: (input: PurchaseInput, idempotencyKey: string) => post<Purchase>('/purchases', input, idem(idempotencyKey)),
+      reverse: (id: string, input: ReverseEntryInput, idempotencyKey: string) => post<Purchase>(`/purchases/${id}/reverse`, input, idem(idempotencyKey)),
+      addReturn: (input: PurchaseReturnInput, idempotencyKey: string) => post<Purchase>('/purchase-returns', input, idem(idempotencyKey)),
+      reverseReturn: (id: string, input: ReverseEntryInput, idempotencyKey: string) => post<Purchase>(`/purchase-returns/${id}/reverse`, input, idem(idempotencyKey)),
+    },
+    supplierPayments: {
+      list: (q?: Query) => get<Paged<SupplierPaymentListItem>>(`/supplier-payments${qs(q)}`),
+      get: (id: string) => get<SupplierPayment>(`/supplier-payments/${id}`),
+      create: (input: SupplierPaymentInput, idempotencyKey: string) => post<SupplierPayment>('/supplier-payments', input, idem(idempotencyKey)),
+      apply: (id: string, input: ApplyAdvanceInput, idempotencyKey: string) => post<SupplierPayment>(`/supplier-payments/${id}/apply`, input, idem(idempotencyKey)),
+      reverse: (id: string, input: ReverseEntryInput, idempotencyKey: string) => post<SupplierPayment>(`/supplier-payments/${id}/reverse`, input, idem(idempotencyKey)),
+      documentPath: (id: string, format?: 'html') => `/supplier-payments/${id}/document${qs({ format })}`,
+    },
+    transfers: {
+      sources: (projectId: string) => get<TransferSource[]>(`/projects/${projectId}/transfer-sources`),
+      list: (q?: Query) => get<Paged<Transfer>>(`/transfers${qs(q)}`),
+      get: (id: string) => get<Transfer>(`/transfers/${id}`),
+      create: (input: TransferInput, idempotencyKey: string) => post<Transfer>('/transfers', input, idem(idempotencyKey)),
+      reverse: (id: string, input: ReverseEntryInput, idempotencyKey: string) => post<Transfer>(`/transfers/${id}/reverse`, input, idem(idempotencyKey)),
     },
     finance: {
       accounts: () => get<MoneyAccount[]>('/accounts'),

@@ -11,6 +11,11 @@ import { useCan, useMe } from '@/lib/session';
 /** Where each entry form lives; forms without a page yet show the phase they arrive in. */
 const ENTRY_FORM_HREF: Record<string, string> = {
   client_receipt: '/receipts/new',
+  work_measurement: '/work/new',
+  team_payment: '/team-payments/new',
+  purchase: '/purchases/new',
+  supplier_payment: '/supplier-payments/new',
+  transfer: '/transfers/new',
 };
 
 export default function DashboardPage() {

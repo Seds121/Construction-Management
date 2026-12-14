@@ -11,7 +11,14 @@ import { useSession } from '@/lib/session';
 import { colors } from '@/theme';
 
 /** Where each entry form opens in the app; the rest arrive in later phases. */
-const FORM_ROUTES: Record<string, string> = { client_receipt: '/receipt' };
+const FORM_ROUTES: Record<string, string> = {
+  client_receipt: '/receipt',
+  work_measurement: '/work',
+  team_payment: '/team-payment',
+  purchase: '/purchase',
+  supplier_payment: '/supplier-payment',
+  transfer: '/transfer',
+};
 
 /**
  * Home: company branding, recent projects, the entry forms this user may use

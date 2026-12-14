@@ -14,7 +14,8 @@ interface NavItem {
   href: string;
   label: string;
   module: RouteModule;
-  permission?: PermissionKey;
+  /** Any one of these permissions shows the item. */
+  permission?: PermissionKey | PermissionKey[];
 }
 
 /** Navigation shows only what the company has licensed and the user may open. */
@@ -24,11 +25,18 @@ const NAV: NavItem[] = [
   { href: '/customers', label: 'Customers', module: 'projects', permission: 'party.read_minimal' },
   { href: '/quotations', label: 'Quotations', module: 'sales', permission: 'quotation.create' },
   { href: '/receipts', label: 'Client payments', module: 'sales', permission: 'receipt.create' },
+  { href: '/teams', label: 'Teams', module: 'teams', permission: ['party.read_minimal', 'team.manage', 'team_payment.create'] },
+  { href: '/team-payments', label: 'Team payments', module: 'teams', permission: ['team_payment.create', 'party.read_balance'] },
+  { href: '/suppliers', label: 'Suppliers', module: 'purchasing', permission: ['party.read_minimal', 'supplier.manage'] },
+  { href: '/purchases', label: 'Purchases', module: 'purchasing', permission: ['purchase.create', 'party.read_balance', 'ledger.read'] },
+  { href: '/supplier-payments', label: 'Supplier payments', module: 'purchasing', permission: ['supplier_payment.create', 'party.read_balance', 'ledger.read'] },
+  { href: '/transfers', label: 'Transfers', module: 'transfers', permission: ['transfer.create', 'party.read_balance', 'ledger.read'] },
   { href: '/finance/accounts', label: 'Company account', module: 'finance', permission: 'ledger.read' },
   { href: '/settings/profile', label: 'Company profile', module: 'core', permission: 'company.manage' },
   { href: '/settings/users', label: 'Users', module: 'core', permission: 'user.manage' },
   { href: '/settings/roles', label: 'Roles', module: 'core', permission: 'role.manage' },
   { href: '/settings/stages', label: 'Project stages', module: 'projects', permission: 'project.create' },
+  { href: '/settings/catalog', label: 'Trades and materials', module: 'core', permission: ['team.manage', 'supplier.manage'] },
 ];
 
 export default function CompanyLayout({ children }: { children: ReactNode }) {
@@ -53,7 +61,7 @@ export default function CompanyLayout({ children }: { children: ReactNode }) {
     );
   }
 
-  const items = NAV.filter((n) => moduleEnabled(me, n.module) && (!n.permission || can(n.permission)));
+  const items = NAV.filter((n) => moduleEnabled(me, n.module) && (!n.permission || (Array.isArray(n.permission) ? n.permission : [n.permission]).some((k) => can(k))));
 
   async function switchCompany(companyId: string) {
     try {
