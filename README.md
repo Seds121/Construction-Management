@@ -2,7 +2,7 @@
 
 Cloud, multi-company construction management software. SEDS owns the product; Home Solution is the first company, MZS the second. Each company sees only its own records, with its own logo, users, roles and licensed modules.
 
-This repository is built in five phases (see [Roadmap](#roadmap)). **Phases 1 and 2 are in place:** the multi-company foundation, branding, roles and module access, the ledger core, and customers, quotations, contracts, projects and client receipts on web and mobile.
+This repository is built in five phases (see [Roadmap](#roadmap)). **Phases 1 to 3 are in place:** the multi-company foundation, branding, roles and module access, the ledger core; customers, quotations, contracts, projects and client receipts; and teams, work, team payments, suppliers, purchases, supplier payments, returns and material transfers, on web and mobile.
 
 ## Layout
 
@@ -40,6 +40,11 @@ Double-entry underneath, simple screens on top. Every posting is balanced (check
 - **Contracts** keep their original value; dated variations give the revised value. Payment stages are percentages or amounts; a stage becomes due only when staff mark it due, never because the construction stage moved.
 - **Client receipts** post Dr company account / Cr customer deposits (not revenue), with customer and project on both lines. Part of a receipt can stay an advance and be applied to stages later. Corrections are reversals.
 - **Documents**: quotation, receipt and client statement PDFs carry only the issuing company's branding; the statement is built from a customer-safe query with no costs, team or supplier figures. Set `PDF_CHROMIUM_PATH` to a Chrome or Chromium binary on the server.
+- **Teams**: each project assignment keeps its own agreed rate and unit (a new rate is a new assignment). Work posts Dr project team cost / Cr team payable and applies any advance held for that team on that project. A payment settles unpaid work first; any excess stays a team advance, never a second cost or a negative liability.
+- **Purchases**: one supplier invoice per delivery to one site, several materials, delivery charges, and anything paid now. Posts Dr project material cost / Cr supplier payable for the total, plus Dr supplier payable / Cr company account for the part paid. Returns credit the original invoice line.
+- **Supplier payments** can settle several invoices across sites; the unapplied part is a supplier advance that can be applied to invoices later. Paying never records a new material cost.
+- **Transfers** move the original recorded unit cost from one project to another in one linked entry. Quantities shown are recorded quantities (purchased, less returns and transfers), never stock.
+- Payables and advances are read from the ledger. After a correction, a reclassification entry keeps an overpayment as an advance rather than a negative payable.
 
 ## First run
 
@@ -76,6 +81,7 @@ The API tests create a fresh `seds_test` database (override the admin connection
 - Opening balance posts once under duplicate and concurrent submissions; reversals keep history and cannot be repeated.
 - Every route declares an access rule; every table with `company_id` has row-level security.
 - Phase 2: the Rs. 1,400,000 quotation for Home Solution and MZS with separate numbering and branding; revisions keep history; 2,000 sq. ft. x Rs. 600 + Rs. 200,000 = Rs. 1,400,000; one project per accepted quotation; Rs. 1,250,000 received leaves Rs. 3,750,000 and a duplicate receipt posts once; the statement shows Rs. 750,000 received + Rs. 650,000 remaining with no cost data; a stage update changes no balance; site managers are limited to assigned projects; a record cannot point at another company's rows.
+- Phase 3: one steel fixer on two plots at different rates with a consolidated ledger (Rs. 324,000 work, Rs. 200,000 paid, Rs. 124,000 balance); advance Rs. 20,000 + 8 t x Rs. 12,000 + Rs. 30,000 keeps cost at Rs. 96,000 with Rs. 46,000 owed; 200 bags x Rs. 1,400 + Rs. 5,000 delivery with Rs. 100,000 paid gives cost Rs. 285,000, cash out Rs. 100,000 and payable Rs. 185,000; Rs. 1,150,000 purchases less Rs. 850,000 paid leaves Rs. 300,000 and a Rs. 100,000 payment leaves Rs. 200,000 with costs unchanged; 50 bags x Rs. 1,400 moves Rs. 70,000 from Plot # 44 to Plot # 50 with the company total unchanged, refuses same-project and cross-company transfers, and reverses as one linked correction.
 
 CI (GitHub Actions) runs build, typecheck, all tests against Postgres 16, and an Android bundle of the mobile app.
 
@@ -85,8 +91,8 @@ CI (GitHub Actions) runs build, typecheck, all tests against Postgres 16, and an
 | --- | --- | --- |
 | 1 | Multi-company foundation, branding, roles and module access; ledger core; mobile shell | Done |
 | 2 | Customers, quotations, contracts, projects, client receipts; first mobile forms | Done |
-| 3 | Teams, work measurements, purchases, supplier payments, transfers | Next |
-| 4 | Company expenses, salaries, central account, dashboards and exports | |
+| 3 | Teams, work measurements, purchases, supplier payments, transfers | Done |
+| 4 | Company expenses, salaries, central account, dashboards and exports | Next |
 | 5 | End-to-end testing, security checks, Home Solution pilot, then MZS onboarding | |
 
 Each phase is done when its requirements' developer-test numbers come out exactly, as automated tests.
