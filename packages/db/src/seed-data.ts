@@ -39,3 +39,22 @@ export const DOCUMENT_SEQUENCES = [
 ] as const;
 
 export type DocType = (typeof DOCUMENT_SEQUENCES)[number]['docType'];
+
+/** Default project stages from the requirements; each company can rename, reorder or add. */
+export const DEFAULT_STAGES = [
+  'Excavation',
+  'Compaction',
+  'Foundation',
+  'DPC',
+  'Ground-floor structure',
+  'Ground-floor roof',
+  'First-floor structure',
+  'First-floor roof',
+  'Brickwork',
+  'Plaster',
+  'Finishing',
+  'Completed',
+].map((name, i) => ({ name, sequence: (i + 1) * 10 }));
+
+/** Seed rows for seed_company_catalog(company, kind, rows); later phases add kinds. */
+export const COMPANY_CATALOGS = { stages: DEFAULT_STAGES } as const;

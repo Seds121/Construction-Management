@@ -3,6 +3,7 @@ import type { CreateCompanyAdminInput, CreateCompanyInput, PlatformCompany, Upda
 import {
   appUser,
   CHART_OF_ACCOUNTS,
+  COMPANY_CATALOGS,
   company,
   companyProfile,
   DOCUMENT_SEQUENCES,
@@ -75,6 +76,9 @@ export class PlatformService {
       await tx.execute(
         sql`select provision_company(${companyId}::uuid, ${JSON.stringify(roles)}::jsonb, ${JSON.stringify(CHART_OF_ACCOUNTS)}::jsonb, ${JSON.stringify(DOCUMENT_SEQUENCES)}::jsonb)`,
       );
+      for (const [kind, rows] of Object.entries(COMPANY_CATALOGS)) {
+        await tx.execute(sql`select seed_company_catalog(${companyId}::uuid, ${kind}, ${JSON.stringify(rows)}::jsonb)`);
+      }
       await this.attachAdmin(tx, companyId, input.admin, passwordHash, actor);
       await this.log(tx, actor, companyId, 'company.create', { code, name: input.name, modules: input.modules });
       return this.dto(tx, companyId);

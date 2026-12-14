@@ -18,6 +18,13 @@ import { RolesController } from './roles/roles.controller';
 import { FilesController } from './storage/files.controller';
 import { StorageService } from './storage/storage.service';
 import { UsersController } from './users/users.controller';
+import { AttachmentsController } from './attachments/attachments';
+import { DocumentsService } from './documents/documents.service';
+import { CustomersController } from './sales/customers.controller';
+import { ProjectsController } from './sales/projects.controller';
+import { ProjectsService } from './sales/projects.service';
+import { QuotationsController } from './sales/quotations.controller';
+import { ReceiptsController } from './sales/receipts.controller';
 
 @Module({})
 export class AppModule {
@@ -31,7 +38,20 @@ export class AppModule {
     return {
       module: AppModule,
       imports: [configModule, DbModule, ThrottlerModule.forRoot([{ ttl: 60_000, limit: config.LOGIN_RATE_LIMIT_PER_MINUTE }])],
-      controllers: [AuthController, PlatformController, CompanyController, UsersController, RolesController, FinanceController, FilesController],
+      controllers: [
+        AuthController,
+        PlatformController,
+        CompanyController,
+        UsersController,
+        RolesController,
+        FinanceController,
+        FilesController,
+        AttachmentsController,
+        CustomersController,
+        QuotationsController,
+        ProjectsController,
+        ReceiptsController,
+      ],
       providers: [
         TokensService,
         PasswordService,
@@ -40,6 +60,8 @@ export class AppModule {
         StorageService,
         PlatformService,
         PostingService,
+        DocumentsService,
+        ProjectsService,
         { provide: APP_GUARD, useClass: AccessGuard },
         { provide: APP_FILTER, useClass: ErrorFilter },
       ],

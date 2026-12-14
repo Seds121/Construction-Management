@@ -16,15 +16,18 @@ export type AccessRule =
   | { kind: 'public' }
   | { kind: 'authenticated' }
   | { kind: 'platform' }
-  | { kind: 'tenant'; module: RouteModule; permission: PermissionKey | 'member' };
+  | { kind: 'tenant'; module: RouteModule; permission: PermissionKey | PermissionKey[] | 'member' };
 
 export const ACCESS_KEY = 'seds:access';
 
 export const Public = () => SetMetadata(ACCESS_KEY, { kind: 'public' } satisfies AccessRule);
 export const Authenticated = () => SetMetadata(ACCESS_KEY, { kind: 'authenticated' } satisfies AccessRule);
 export const PlatformOnly = () => SetMetadata(ACCESS_KEY, { kind: 'platform' } satisfies AccessRule);
-/** Tenant route: `@Tenant('finance', 'ledger.read')`, or `@Tenant('core', 'member')` for any member. */
-export const Tenant = (module: RouteModule, permission: PermissionKey | 'member') =>
+/**
+ * Tenant route: `@Tenant('finance', 'ledger.read')`, `@Tenant('core', 'member')` for any member,
+ * or a list of permissions of which the user needs any one.
+ */
+export const Tenant = (module: RouteModule, permission: PermissionKey | PermissionKey[] | 'member') =>
   SetMetadata(ACCESS_KEY, { kind: 'tenant', module, permission } satisfies AccessRule);
 
 /** Who is calling, from a verified access token. */
@@ -43,6 +46,8 @@ export interface TenantContext {
   roleId: string;
   modules: ModuleKey[];
   grants: Grant[];
+  /** Projects the user is assigned to; limits project-scoped grants. */
+  assignedProjectIds: string[];
   ip: string | null;
 }
 

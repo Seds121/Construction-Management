@@ -57,6 +57,8 @@ export const companyProfile = pgTable('company_profile', {
   email: text('email'),
   bankDetails: text('bank_details'),
   documentFooter: text('document_footer'),
+  /** Standard terms printed on new quotations; editable per company. */
+  quotationTerms: text('quotation_terms'),
   updatedAt: updatedAt(),
 });
 
@@ -277,9 +279,9 @@ export const journalLine = pgTable(
       .references(() => ledgerAccount.id),
     debit: money('debit').notNull().default('0'),
     credit: money('credit').notNull().default('0'),
-    // Dimensions; foreign keys are added when the tables arrive in later phases.
-    projectId: uuid('project_id'),
-    customerId: uuid('customer_id'),
+    // Dimensions. Supplier, team and employee foreign keys arrive with their tables in phases 3 and 4.
+    projectId: uuid('project_id').references(() => project.id),
+    customerId: uuid('customer_id').references(() => customer.id),
     supplierId: uuid('supplier_id'),
     teamId: uuid('team_id'),
     employeeId: uuid('employee_id'),
@@ -292,5 +294,350 @@ export const journalLine = pgTable(
     index('journal_line_entry_idx').on(t.entryId),
     index('journal_line_account_idx').on(t.companyId, t.ledgerAccountId),
     index('journal_line_project_idx').on(t.companyId, t.ledgerAccountId, t.projectId),
+  ],
+);
+
+// ---------------------------------------------------------------------------
+// Attachments (bills, receipts, signed contracts). Files live in object storage.
+
+export const attachment = pgTable(
+  'attachment',
+  {
+    id: id(),
+    companyId: companyId(),
+    storageKey: text('storage_key').notNull(),
+    filename: text('filename').notNull(),
+    mime: text('mime').notNull(),
+    size: integer('size').notNull(),
+    uploadedBy: uuid('uploaded_by').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index('attachment_company_idx').on(t.companyId)],
+);
+
+// ---------------------------------------------------------------------------
+// 03 Customers and quotations
+
+const CONTRACT_TYPES = ['without_material', 'with_material', 'fixed', 'custom'] as const;
+const qty = (name: string) => numeric(name, { precision: 14, scale: 3 });
+
+export const customer = pgTable(
+  'customer',
+  {
+    id: id(),
+    companyId: companyId(),
+    code: text('code').notNull(),
+    name: text('name').notNull(),
+    phone: text('phone'),
+    address: text('address'),
+    notes: text('notes'),
+    status: text('status', { enum: ['active', 'archived'] }).notNull().default('active'),
+    createdAt: createdAt(),
+    createdBy: uuid('created_by'),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex('customer_company_code_uq').on(t.companyId, t.code), index('customer_company_name_idx').on(t.companyId, t.name)],
+);
+
+export const quotation = pgTable(
+  'quotation',
+  {
+    id: id(),
+    companyId: companyId(),
+    /** QUO-0001; shared by every version of the same quotation. */
+    number: text('number').notNull(),
+    version: integer('version').notNull().default(1),
+    supersedesId: uuid('supersedes_id'),
+    customerId: uuid('customer_id')
+      .notNull()
+      .references(() => customer.id),
+    location: text('location').notNull(),
+    contractType: text('contract_type', { enum: CONTRACT_TYPES }).notNull(),
+    coveredArea: numeric('covered_area', { precision: 14, scale: 2 }),
+    rate: money('rate'),
+    baseValue: money('base_value').notNull(),
+    extrasValue: money('extras_value').notNull().default('0'),
+    discount: money('discount').notNull().default('0'),
+    total: money('total').notNull(),
+    validUntil: date('valid_until'),
+    terms: text('terms'),
+    status: text('status', { enum: ['draft', 'sent', 'accepted', 'declined', 'superseded'] }).notNull().default('draft'),
+    sentAt: timestamp('sent_at', { withTimezone: true }),
+    decidedAt: timestamp('decided_at', { withTimezone: true }),
+    createdAt: createdAt(),
+    createdBy: uuid('created_by'),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex('quotation_company_number_version_uq').on(t.companyId, t.number, t.version),
+    uniqueIndex('quotation_supersedes_uq').on(t.supersedesId),
+    index('quotation_customer_idx').on(t.companyId, t.customerId),
+    check('quotation_total_ck', sql`${t.total} > 0`),
+  ],
+);
+
+/** Separately priced services (electrical, plumbing …): a fixed amount or quantity x rate. */
+export const quotationLine = pgTable(
+  'quotation_line',
+  {
+    id: id(),
+    companyId: companyId(),
+    quotationId: uuid('quotation_id')
+      .notNull()
+      .references(() => quotation.id, { onDelete: 'cascade' }),
+    description: text('description').notNull(),
+    calcType: text('calc_type', { enum: ['fixed', 'qty_rate'] }).notNull(),
+    qty: qty('qty'),
+    rate: money('rate'),
+    amount: money('amount').notNull(),
+    sort: integer('sort').notNull().default(0),
+  },
+  (t) => [index('quotation_line_quotation_idx').on(t.quotationId), check('quotation_line_amount_ck', sql`${t.amount} > 0`)],
+);
+
+// ---------------------------------------------------------------------------
+// 04 + 06 Projects, contracts, stages
+
+export const stageTemplate = pgTable(
+  'stage_template',
+  {
+    id: id(),
+    companyId: companyId(),
+    name: text('name').notNull(),
+    sequence: integer('sequence').notNull(),
+    status: text('status', { enum: ['active', 'archived'] }).notNull().default('active'),
+  },
+  (t) => [uniqueIndex('stage_template_company_name_uq').on(t.companyId, t.name)],
+);
+
+export const project = pgTable(
+  'project',
+  {
+    id: id(),
+    companyId: companyId(),
+    code: text('code').notNull(),
+    name: text('name').notNull(),
+    customerId: uuid('customer_id')
+      .notNull()
+      .references(() => customer.id),
+    siteAddress: text('site_address'),
+    status: text('status', { enum: ['active', 'on_hold', 'completed'] }).notNull().default('active'),
+    currentStageId: uuid('current_stage_id').references(() => stageTemplate.id),
+    startDate: date('start_date'),
+    expectedCompletion: date('expected_completion'),
+    /** Any posting, stage change or edit. Drives "recent projects". */
+    lastActivityAt: timestamp('last_activity_at', { withTimezone: true }).notNull().defaultNow(),
+    createdAt: createdAt(),
+    createdBy: uuid('created_by'),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex('project_company_code_uq').on(t.companyId, t.code),
+    index('project_company_activity_idx').on(t.companyId, t.lastActivityAt),
+    index('project_customer_idx').on(t.companyId, t.customerId),
+  ],
+);
+
+export const projectAssignment = pgTable(
+  'project_assignment',
+  {
+    companyId: companyId(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => appUser.id),
+    projectId: uuid('project_id')
+      .notNull()
+      .references(() => project.id),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.companyId, t.userId, t.projectId] }), index('project_assignment_project_idx').on(t.projectId)],
+);
+
+export const contract = pgTable(
+  'contract',
+  {
+    id: id(),
+    companyId: companyId(),
+    projectId: uuid('project_id')
+      .notNull()
+      .references(() => project.id),
+    quotationId: uuid('quotation_id').references(() => quotation.id),
+    contractType: text('contract_type', { enum: CONTRACT_TYPES }).notNull(),
+    scope: text('scope'),
+    coveredArea: numeric('covered_area', { precision: 14, scale: 2 }),
+    rate: money('rate'),
+    baseValue: money('base_value').notNull(),
+    extrasValue: money('extras_value').notNull().default('0'),
+    discount: money('discount').notNull().default('0'),
+    /** Value when signed. Revised value = original + additions - reductions, computed from variations. */
+    originalValue: money('original_value').notNull(),
+    signedRef: text('signed_ref'),
+    attachmentId: uuid('attachment_id').references(() => attachment.id),
+    createdAt: createdAt(),
+    createdBy: uuid('created_by'),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex('contract_project_uq').on(t.projectId),
+    uniqueIndex('contract_quotation_uq').on(t.quotationId),
+    check('contract_value_ck', sql`${t.originalValue} > 0`),
+  ],
+);
+
+/** Floor-wise area lines (kind floor) and separately priced services (kind service). */
+export const contractLine = pgTable(
+  'contract_line',
+  {
+    id: id(),
+    companyId: companyId(),
+    contractId: uuid('contract_id')
+      .notNull()
+      .references(() => contract.id, { onDelete: 'cascade' }),
+    kind: text('kind', { enum: ['floor', 'service'] }).notNull(),
+    description: text('description').notNull(),
+    calcType: text('calc_type', { enum: ['fixed', 'qty_rate'] }),
+    area: numeric('area', { precision: 14, scale: 2 }),
+    qty: qty('qty'),
+    rate: money('rate'),
+    amount: money('amount').notNull(),
+    sort: integer('sort').notNull().default(0),
+  },
+  (t) => [index('contract_line_contract_idx').on(t.contractId), check('contract_line_amount_ck', sql`${t.amount} > 0`)],
+);
+
+export const contractVariation = pgTable(
+  'contract_variation',
+  {
+    id: id(),
+    companyId: companyId(),
+    contractId: uuid('contract_id')
+      .notNull()
+      .references(() => contract.id),
+    date: date('date').notNull(),
+    description: text('description').notNull(),
+    kind: text('kind', { enum: ['addition', 'reduction'] }).notNull(),
+    amount: money('amount').notNull(),
+    createdAt: createdAt(),
+    createdBy: uuid('created_by'),
+  },
+  (t) => [index('contract_variation_contract_idx').on(t.contractId), check('contract_variation_amount_ck', sql`${t.amount} > 0`)],
+);
+
+export const paymentStage = pgTable(
+  'payment_stage',
+  {
+    id: id(),
+    companyId: companyId(),
+    contractId: uuid('contract_id')
+      .notNull()
+      .references(() => contract.id),
+    name: text('name').notNull(),
+    sequence: integer('sequence').notNull(),
+    percent: numeric('percent', { precision: 5, scale: 2 }),
+    amount: money('amount').notNull(),
+    dueDate: date('due_date'),
+    /** Set explicitly by staff ("mark due"); never inferred from the project stage. */
+    becameDueAt: timestamp('became_due_at', { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [index('payment_stage_contract_idx').on(t.contractId), check('payment_stage_amount_ck', sql`${t.amount} > 0`)],
+);
+
+export const projectStageLog = pgTable(
+  'project_stage_log',
+  {
+    id: id(),
+    companyId: companyId(),
+    projectId: uuid('project_id')
+      .notNull()
+      .references(() => project.id),
+    stageId: uuid('stage_id')
+      .notNull()
+      .references(() => stageTemplate.id),
+    date: date('date').notNull(),
+    note: text('note'),
+    createdAt: createdAt(),
+    createdBy: uuid('created_by'),
+  },
+  (t) => [index('project_stage_log_project_idx').on(t.companyId, t.projectId)],
+);
+
+export const projectBudgetLine = pgTable(
+  'project_budget_line',
+  {
+    id: id(),
+    companyId: companyId(),
+    projectId: uuid('project_id')
+      .notNull()
+      .references(() => project.id),
+    category: text('category', { enum: ['material', 'team', 'other'] }).notNull(),
+    amount: money('amount').notNull(),
+  },
+  (t) => [uniqueIndex('project_budget_line_uq').on(t.projectId, t.category), check('project_budget_amount_ck', sql`${t.amount} >= 0`)],
+);
+
+// ---------------------------------------------------------------------------
+// 05 Client payments
+
+export const clientReceipt = pgTable(
+  'client_receipt',
+  {
+    id: id(),
+    companyId: companyId(),
+    number: text('number').notNull(),
+    customerId: uuid('customer_id')
+      .notNull()
+      .references(() => customer.id),
+    projectId: uuid('project_id')
+      .notNull()
+      .references(() => project.id),
+    date: date('date').notNull(),
+    amount: money('amount').notNull(),
+    method: text('method', { enum: ['cash', 'transfer', 'cheque'] }).notNull(),
+    reference: text('reference'),
+    description: text('description'),
+    attachmentId: uuid('attachment_id').references(() => attachment.id),
+    moneyAccountId: uuid('money_account_id')
+      .notNull()
+      .references(() => moneyAccount.id),
+    journalEntryId: uuid('journal_entry_id')
+      .notNull()
+      .references(() => journalEntry.id),
+    status: text('status', { enum: ['posted', 'reversed'] }).notNull().default('posted'),
+    reversalEntryId: uuid('reversal_entry_id').references(() => journalEntry.id),
+    idempotencyKey: text('idempotency_key').notNull(),
+    enteredBy: uuid('entered_by').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex('client_receipt_company_number_uq').on(t.companyId, t.number),
+    uniqueIndex('client_receipt_company_idem_uq').on(t.companyId, t.idempotencyKey),
+    uniqueIndex('client_receipt_entry_uq').on(t.journalEntryId),
+    index('client_receipt_project_idx').on(t.companyId, t.projectId, t.date),
+    index('client_receipt_customer_idx').on(t.companyId, t.customerId),
+    check('client_receipt_amount_ck', sql`${t.amount} > 0`),
+  ],
+);
+
+/** Applies part of a receipt to a payment stage. Many partial receipts per stage; the rest is an advance. */
+export const receiptAllocation = pgTable(
+  'receipt_allocation',
+  {
+    id: id(),
+    companyId: companyId(),
+    receiptId: uuid('receipt_id')
+      .notNull()
+      .references(() => clientReceipt.id),
+    paymentStageId: uuid('payment_stage_id')
+      .notNull()
+      .references(() => paymentStage.id),
+    amount: money('amount').notNull(),
+    createdAt: createdAt(),
+    createdBy: uuid('created_by'),
+  },
+  (t) => [
+    index('receipt_allocation_receipt_idx').on(t.receiptId),
+    index('receipt_allocation_stage_idx').on(t.paymentStageId),
+    check('receipt_allocation_amount_ck', sql`${t.amount} > 0`),
   ],
 );

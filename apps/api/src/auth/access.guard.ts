@@ -17,8 +17,9 @@ const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
  *   2. the access token must be valid (unless public)
  *   3. platform routes need a SEDS platform admin
  *   4. tenant routes: company active → member active → module enabled → permission held
- * Project scope (site managers limited to assigned projects) is added in phase 2,
- * when projects exist; grants already carry the projectScoped flag.
+ * Project scope (site managers limited to assigned projects) is the fifth check. It
+ * depends on which project a request touches, so handlers apply it with the helpers
+ * in common/scope.ts; the guard loads the user's assigned projects for them.
  */
 @Injectable()
 export class AccessGuard implements CanActivate {
@@ -65,7 +66,10 @@ export class AccessGuard implements CanActivate {
       // Behave as if the route does not exist for this company.
       throw new AppError(404, 'module_disabled', 'This feature is not enabled for your company');
     }
-    if (rule.permission !== 'member' && !a.grants.some((g) => g.key === rule.permission)) throw forbidden();
+    if (rule.permission !== 'member') {
+      const needed = Array.isArray(rule.permission) ? rule.permission : [rule.permission];
+      if (!a.grants.some((g) => needed.includes(g.key))) throw forbidden();
+    }
 
     req.tenant = {
       companyId: claims.cid,
@@ -73,6 +77,7 @@ export class AccessGuard implements CanActivate {
       roleId: a.roleId,
       modules: a.modules,
       grants: a.grants,
+      assignedProjectIds: a.assignedProjectIds,
       ip: req.ip ?? null,
     };
     return true;

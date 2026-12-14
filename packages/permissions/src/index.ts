@@ -57,8 +57,10 @@ const def = (key: string, label: string, module: RouteModule, scopable = false):
 export const PERMISSIONS = [
   def('dashboard.company', 'Company totals and profit', 'finance'),
   def('dashboard.project', 'Project dashboard', 'projects', true),
-  def('project.create', 'Create projects', 'projects'),
-  def('contract.create', 'Create contracts', 'sales'),
+  def('customer.manage', 'Create and edit customers', 'projects'),
+  def('project.create', 'Create and edit projects and budgets', 'projects'),
+  def('project.update_stage', 'Update project stage', 'projects', true),
+  def('contract.create', 'Create contracts, variations and payment stages', 'sales'),
   def('quotation.create', 'Create quotations', 'sales'),
   def('receipt.create', 'Enter client payments', 'sales', true),
   def('team_payment.create', 'Enter team payments', 'teams', true),
@@ -137,6 +139,7 @@ export const DEFAULT_ROLES: Record<
     name: 'Site manager',
     grants: {
       'dashboard.project': 'assigned',
+      'project.update_stage': 'assigned',
       'receipt.create': 'assigned',
       'team_payment.create': 'assigned',
       'purchase.create': 'assigned',

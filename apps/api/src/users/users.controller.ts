@@ -1,7 +1,7 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post } from '@nestjs/common';
-import { type CompanyUser, CreateUserInput, UpdateUserInput } from '@seds/contracts';
-import { appUser, company, membership, refreshToken, role, type Tx } from '@seds/db';
-import { and, asc, count, eq, isNull, ne, sql } from 'drizzle-orm';
+import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Put } from '@nestjs/common';
+import { type CompanyUser, CreateUserInput, SetUserProjectsInput, UpdateUserInput } from '@seds/contracts';
+import { appUser, company, membership, project, projectAssignment, refreshToken, role, type Tx } from '@seds/db';
+import { and, asc, count, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
 import { PasswordService } from '../auth/tokens.service';
 import { Tenant, TenantCtx, type TenantContext } from '../common/access';
 import { audit } from '../common/audit';
@@ -130,6 +130,39 @@ export class UsersController {
       const after = await this.one(tx, t.companyId, id);
       await audit(tx, t, 'user.update', 'membership', id, before, after);
       return after;
+    });
+  }
+
+  /** Projects a user is assigned to. Limits every permission their role holds "for assigned projects". */
+  @Tenant('core', 'user.manage')
+  @Get(':id/projects')
+  projects(@TenantCtx() t: TenantContext, @Param('id', ParseUUIDPipe) id: string) {
+    return this.db.run(t, async (tx) => {
+      await this.one(tx, t.companyId, id);
+      const rows = await tx
+        .select({ projectId: projectAssignment.projectId })
+        .from(projectAssignment)
+        .where(and(eq(projectAssignment.companyId, t.companyId), eq(projectAssignment.userId, id)));
+      return { projectIds: rows.map((r) => r.projectId) };
+    });
+  }
+
+  @Tenant('core', 'user.manage')
+  @Put(':id/projects')
+  setProjects(@TenantCtx() t: TenantContext, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
+    const { projectIds } = parse(SetUserProjectsInput, body);
+    const unique = [...new Set(projectIds)];
+    return this.db.run(t, async (tx) => {
+      await this.one(tx, t.companyId, id);
+      if (unique.length) {
+        const found = await tx.select({ id: project.id }).from(project).where(and(eq(project.companyId, t.companyId), inArray(project.id, unique)));
+        if (found.length !== unique.length) throw new AppError(400, 'validation_failed', 'Unknown project', { projectIds: ['Unknown project'] });
+      }
+      const before = await tx.select({ projectId: projectAssignment.projectId }).from(projectAssignment).where(and(eq(projectAssignment.companyId, t.companyId), eq(projectAssignment.userId, id)));
+      await tx.delete(projectAssignment).where(and(eq(projectAssignment.companyId, t.companyId), eq(projectAssignment.userId, id)));
+      if (unique.length) await tx.insert(projectAssignment).values(unique.map((projectId) => ({ companyId: t.companyId, userId: id, projectId })));
+      await audit(tx, t, 'user.projects', 'membership', id, before.map((b) => b.projectId), unique);
+      return { projectIds: unique };
     });
   }
 }
