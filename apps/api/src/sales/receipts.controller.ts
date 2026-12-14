@@ -13,7 +13,7 @@ import { assertInScope, projectScope } from '../common/scope';
 import { TenantDb } from '../db/db.module';
 import { DocumentsService } from '../documents/documents.service';
 import { nextDocumentNumber, PostingService } from '../finance/posting.service';
-import { ON_REVERSE, requireKey } from '../finance/reverse-hooks';
+import { ON_REVERSE, requireKey, runReverseHook } from '../finance/reverse-hooks';
 import { StorageService } from '../storage/storage.service';
 import { ProjectsService } from './projects.service';
 import { loadReceipt } from './views';
@@ -239,7 +239,7 @@ export class ReceiptsController {
       const r = await this.scoped(tx, t, id);
       if (r.status === 'reversed') throw new AppError(409, 'already_reversed', 'This receipt has already been reversed');
       const reversal = await this.posting.reverse(tx, t, r.journalEntryId, reason, idem);
-      await ON_REVERSE.client_receipt!(tx, r.journalEntryId, reversal);
+      await runReverseHook(tx, 'client_receipt', r.journalEntryId, reversal, { t, posting: this.posting, key: idem });
       return reversal;
     });
     res.status(replay ? 200 : 201);

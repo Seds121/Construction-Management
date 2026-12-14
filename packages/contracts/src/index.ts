@@ -661,3 +661,408 @@ export const CustomerStatement = z.object({
   remainingBalance: z.string(),
 });
 export type CustomerStatement = z.infer<typeof CustomerStatement>;
+
+// ---------------------------------------------------------------------------
+// Phase 3: teams, work, team payments, suppliers, materials, purchases,
+// supplier payments, purchase returns and material transfers
+
+export const UNITS = ['tonne', 'kg', 'sq_ft', 'cu_ft', 'running_ft', 'bag', 'trolley', 'qty', 'day', 'fixed', 'other'] as const;
+export const Unit = z.enum(UNITS);
+export type Unit = z.infer<typeof Unit>;
+export const UNIT_LABELS: Record<Unit, string> = {
+  tonne: 'Tonne',
+  kg: 'Kg',
+  sq_ft: 'Sq. ft.',
+  cu_ft: 'Cu. ft.',
+  running_ft: 'Running ft.',
+  bag: 'Bag',
+  trolley: 'Trolley',
+  qty: 'Quantity',
+  day: 'Day',
+  fixed: 'Fixed job',
+  other: 'Other',
+};
+export const RecordStatus = z.enum(['active', 'archived']);
+export const PostingStatus = z.enum(['posted', 'reversed']);
+const Minimal = z.object({ id: Id, code: z.string(), name: z.string() });
+const ProjectRef = Minimal;
+const UserRef = z.object({ id: Id, name: z.string() });
+
+export const CatalogItem = z.object({ id: Id, name: z.string(), defaultUnit: Unit, status: RecordStatus });
+export type CatalogItem = z.infer<typeof CatalogItem>;
+export const CatalogItemInput = z.object({ name: Text(80), defaultUnit: Unit, status: RecordStatus.optional() });
+export type CatalogItemInput = z.infer<typeof CatalogItemInput>;
+
+const PartyFields = {
+  name: Text(120),
+  phone: OptText(30),
+  address: OptText(500),
+  bankDetails: OptText(500),
+};
+export const TeamInput = z.object({ ...PartyFields, categoryId: Id.nullable().optional(), leader: OptText(120) });
+export type TeamInput = z.infer<typeof TeamInput>;
+export const UpdateTeamInput = TeamInput.partial().extend({ status: RecordStatus.optional() });
+export type UpdateTeamInput = z.infer<typeof UpdateTeamInput>;
+
+/** Work value, payments and balances of a team (on one project or in total). */
+export const TeamBalance = z.object({
+  workValue: z.string(),
+  paid: z.string(),
+  /** Unpaid work (team payable). */
+  payable: z.string(),
+  /** Paid in advance and not yet applied to work. */
+  advance: z.string(),
+  /** Payable less advance: what the company still owes the team (negative = team owes back). */
+  balance: z.string(),
+});
+export type TeamBalance = z.infer<typeof TeamBalance>;
+
+export const Team = Minimal.extend({
+  category: z.object({ id: Id, name: z.string() }).nullable(),
+  leader: z.string().nullable(),
+  phone: z.string().nullable(),
+  address: z.string().nullable(),
+  bankDetails: z.string().nullable(),
+  status: RecordStatus,
+  createdAt: z.string(),
+  /** Null when the user may not see balances. */
+  balance: TeamBalance.nullable(),
+});
+export type Team = z.infer<typeof Team>;
+
+export const AssignmentInput = z
+  .object({
+    teamId: Id,
+    projectId: Id,
+    categoryId: Id.nullable().optional(),
+    unit: Unit,
+    /** Agreed rate per unit. Not used for fixed jobs, whose value is entered with the work. */
+    rate: PositiveMoney.nullable().optional(),
+    estimatedQty: Qty.nullable().optional(),
+    scope: OptText(500),
+  })
+  .refine((a) => a.unit === 'fixed' || !!a.rate, { message: 'Enter the agreed rate', path: ['rate'] });
+export type AssignmentInput = z.infer<typeof AssignmentInput>;
+
+export const Assignment = z.object({
+  id: Id,
+  team: Minimal,
+  project: ProjectRef,
+  category: z.object({ id: Id, name: z.string() }).nullable(),
+  unit: Unit,
+  rate: z.string().nullable(),
+  estimatedQty: z.string().nullable(),
+  scope: z.string().nullable(),
+  status: z.enum(['active', 'closed']),
+  measuredQty: z.string(),
+  workValue: z.string(),
+  createdAt: z.string(),
+});
+export type Assignment = z.infer<typeof Assignment>;
+
+export const MeasurementInput = z
+  .object({
+    assignmentId: Id,
+    date: IsoDate,
+    /** Completed quantity; the value is quantity × the assignment's rate. */
+    qty: Qty.nullable().optional(),
+    /** Value of a fixed job. */
+    amount: PositiveMoney.nullable().optional(),
+    description: OptText(300),
+  })
+  .refine((m) => !!m.qty !== !!m.amount, { message: 'Enter the completed quantity, or the value for a fixed job', path: ['qty'] });
+export type MeasurementInput = z.infer<typeof MeasurementInput>;
+
+export const Measurement = z.object({
+  id: Id,
+  assignmentId: Id,
+  team: Minimal,
+  project: ProjectRef,
+  date: z.string(),
+  unit: Unit,
+  qty: z.string().nullable(),
+  rate: z.string().nullable(),
+  amount: z.string(),
+  /** Part of an earlier advance applied to this work. */
+  advanceApplied: z.string(),
+  description: z.string().nullable(),
+  status: PostingStatus,
+  journalEntryId: Id,
+  reversalEntryId: Id.nullable(),
+  enteredBy: UserRef,
+  createdAt: z.string(),
+});
+export type Measurement = z.infer<typeof Measurement>;
+
+export const TeamPaymentInput = z.object({
+  teamId: Id,
+  projectId: Id,
+  assignmentId: Id.nullable().optional(),
+  date: IsoDate,
+  amount: PositiveMoney,
+  method: PaymentMethod,
+  reference: OptText(100),
+  workReference: OptText(200),
+  moneyAccountId: Id.optional(),
+  attachmentId: Id.nullable().optional(),
+});
+export type TeamPaymentInput = z.infer<typeof TeamPaymentInput>;
+
+export const TeamPayment = z.object({
+  id: Id,
+  number: z.string(),
+  team: Minimal,
+  project: ProjectRef,
+  assignmentId: Id.nullable(),
+  date: z.string(),
+  amount: z.string(),
+  /** Settled unpaid work; the rest is held as an advance. */
+  appliedToPayable: z.string(),
+  advance: z.string(),
+  method: PaymentMethod,
+  reference: z.string().nullable(),
+  workReference: z.string().nullable(),
+  moneyAccount: z.object({ id: Id, name: z.string() }),
+  attachment: Attachment.nullable(),
+  status: PostingStatus,
+  journalEntryId: Id,
+  reversalEntryId: Id.nullable(),
+  enteredBy: UserRef,
+  createdAt: z.string(),
+});
+export type TeamPayment = z.infer<typeof TeamPayment>;
+
+/** One team across all its projects. */
+export const TeamLedger = z.object({
+  team: Minimal,
+  projects: z.array(TeamBalance.extend({ project: ProjectRef })),
+  total: TeamBalance,
+  entries: z.array(
+    z.object({
+      date: z.string(),
+      kind: z.enum(['work', 'payment']),
+      id: Id,
+      reference: z.string(),
+      project: ProjectRef,
+      description: z.string(),
+      workValue: z.string(),
+      paid: z.string(),
+      status: PostingStatus,
+    }),
+  ),
+});
+export type TeamLedger = z.infer<typeof TeamLedger>;
+
+export const SupplierKind = z.enum(['material', 'transport', 'other']);
+export const SupplierInput = z.object({ ...PartyFields, kind: SupplierKind.default('material') });
+export type SupplierInput = z.input<typeof SupplierInput>;
+export const UpdateSupplierInput = z.object(PartyFields).partial().extend({ kind: SupplierKind.optional(), status: RecordStatus.optional() });
+export type UpdateSupplierInput = z.infer<typeof UpdateSupplierInput>;
+
+export const SupplierBalance = z.object({
+  purchases: z.string(),
+  returns: z.string(),
+  paid: z.string(),
+  /** Owed to the supplier (supplier payable). */
+  outstanding: z.string(),
+  /** Paid in advance and not yet applied to invoices. */
+  advance: z.string(),
+  /** Outstanding less advance. */
+  balance: z.string(),
+});
+export type SupplierBalance = z.infer<typeof SupplierBalance>;
+
+export const Supplier = Minimal.extend({
+  kind: SupplierKind,
+  phone: z.string().nullable(),
+  address: z.string().nullable(),
+  bankDetails: z.string().nullable(),
+  status: RecordStatus,
+  createdAt: z.string(),
+  balance: SupplierBalance.nullable(),
+});
+export type Supplier = z.infer<typeof Supplier>;
+
+export const PurchaseLineInput = z.object({ materialId: Id, unit: Unit, qty: Qty, unitRate: PositiveMoney });
+export type PurchaseLineInput = z.infer<typeof PurchaseLineInput>;
+export const PurchaseInput = z
+  .object({
+    supplierId: Id,
+    projectId: Id,
+    date: IsoDate,
+    invoiceRef: OptText(100),
+    /** Empty only for a transport-only bill (delivery charge from a separate provider). */
+    lines: z.array(PurchaseLineInput).max(50),
+    deliveryCharge: Money.default('0'),
+    paidNow: Money.default('0'),
+    method: PaymentMethod.nullable().optional(),
+    moneyAccountId: Id.optional(),
+    attachmentId: Id.nullable().optional(),
+  })
+  .refine((p) => p.lines.length > 0 || Number(p.deliveryCharge) > 0, { message: 'Add at least one material line', path: ['lines'] })
+  .refine((p) => Number(p.paidNow) === 0 || !!p.method, { message: 'Choose how it was paid', path: ['method'] });
+export type PurchaseInput = z.input<typeof PurchaseInput>;
+
+export const PurchaseLine = z.object({
+  id: Id,
+  material: z.object({ id: Id, name: z.string() }),
+  unit: Unit,
+  qty: z.string(),
+  unitRate: z.string(),
+  amount: z.string(),
+  returnedQty: z.string(),
+  transferredOutQty: z.string(),
+});
+export type PurchaseLine = z.infer<typeof PurchaseLine>;
+
+export const Purchase = z.object({
+  id: Id,
+  number: z.string(),
+  supplier: Minimal,
+  project: ProjectRef,
+  date: z.string(),
+  invoiceRef: z.string().nullable(),
+  lines: z.array(PurchaseLine),
+  subtotal: z.string(),
+  deliveryCharge: z.string(),
+  total: z.string(),
+  paidNow: z.string(),
+  method: PaymentMethod.nullable(),
+  moneyAccount: z.object({ id: Id, name: z.string() }).nullable(),
+  /** Later payments and advances applied to this invoice. */
+  allocated: z.string(),
+  returns: z.array(z.object({ id: Id, date: z.string(), material: z.string(), qty: z.string(), amount: z.string(), reason: z.string(), status: PostingStatus })),
+  returned: z.string(),
+  outstanding: z.string(),
+  attachment: Attachment.nullable(),
+  status: PostingStatus,
+  journalEntryId: Id,
+  reversalEntryId: Id.nullable(),
+  enteredBy: UserRef,
+  createdAt: z.string(),
+});
+export type Purchase = z.infer<typeof Purchase>;
+
+export const PurchaseListItem = Purchase.pick({ id: true, number: true, supplier: true, project: true, date: true, invoiceRef: true, total: true, paidNow: true, outstanding: true, status: true });
+export type PurchaseListItem = z.infer<typeof PurchaseListItem>;
+export const PurchaseListQuery = ListQuery.extend({
+  supplierId: Id.optional(),
+  projectId: Id.optional(),
+  materialId: Id.optional(),
+  from: IsoDate.optional(),
+  to: IsoDate.optional(),
+  /** cash: paid in full at purchase; credit: something left to pay at purchase. */
+  payment: z.enum(['cash', 'credit']).optional(),
+  outstanding: z.coerce.boolean().optional(),
+});
+export type PurchaseListQuery = z.input<typeof PurchaseListQuery>;
+
+export const InvoiceAllocationInput = z.object({ invoiceId: Id, amount: PositiveMoney });
+export const SupplierPaymentInput = z.object({
+  supplierId: Id,
+  date: IsoDate,
+  amount: PositiveMoney,
+  method: PaymentMethod,
+  reference: OptText(100),
+  moneyAccountId: Id.optional(),
+  attachmentId: Id.nullable().optional(),
+  /** Invoices this payment settles; the rest is held as a supplier advance. */
+  allocations: z.array(InvoiceAllocationInput).max(50).default([]),
+});
+export type SupplierPaymentInput = z.input<typeof SupplierPaymentInput>;
+export const ApplyAdvanceInput = z.object({ date: IsoDate.optional(), allocations: z.array(InvoiceAllocationInput).min(1).max(50) });
+export type ApplyAdvanceInput = z.infer<typeof ApplyAdvanceInput>;
+
+export const SupplierPayment = z.object({
+  id: Id,
+  number: z.string(),
+  supplier: Minimal,
+  date: z.string(),
+  amount: z.string(),
+  method: PaymentMethod,
+  reference: z.string().nullable(),
+  moneyAccount: z.object({ id: Id, name: z.string() }),
+  attachment: Attachment.nullable(),
+  allocations: z.array(z.object({ invoiceId: Id, invoiceNumber: z.string(), invoiceRef: z.string().nullable(), project: ProjectRef, amount: z.string(), appliedLater: z.boolean() })),
+  unallocated: z.string(),
+  status: PostingStatus,
+  journalEntryId: Id,
+  reversalEntryId: Id.nullable(),
+  enteredBy: UserRef,
+  createdAt: z.string(),
+});
+export type SupplierPayment = z.infer<typeof SupplierPayment>;
+
+export const PurchaseReturnInput = z.object({ purchaseLineId: Id, date: IsoDate, qty: Qty, reason: Text(300) });
+export type PurchaseReturnInput = z.infer<typeof PurchaseReturnInput>;
+
+export const TransferInput = z
+  .object({
+    fromProjectId: Id,
+    toProjectId: Id,
+    /** The original purchase line; its unit rate is the cost basis. */
+    purchaseLineId: Id,
+    qty: Qty,
+    date: IsoDate,
+    remarks: OptText(300),
+  })
+  .refine((t) => t.fromProjectId !== t.toProjectId, { message: 'Choose a different receiving project', path: ['toProjectId'] });
+export type TransferInput = z.infer<typeof TransferInput>;
+
+export const Transfer = z.object({
+  id: Id,
+  number: z.string(),
+  fromProject: ProjectRef,
+  toProject: ProjectRef,
+  material: z.object({ id: Id, name: z.string() }),
+  purchase: z.object({ id: Id, number: z.string(), invoiceRef: z.string().nullable(), lineId: Id }),
+  qty: z.string(),
+  unit: Unit,
+  unitCost: z.string(),
+  value: z.string(),
+  date: z.string(),
+  remarks: z.string().nullable(),
+  status: PostingStatus,
+  journalEntryId: Id,
+  reversalEntryId: Id.nullable(),
+  enteredBy: UserRef,
+  createdAt: z.string(),
+});
+export type Transfer = z.infer<typeof Transfer>;
+
+/** Purchase lines a project can send: recorded quantity less returns and transfers. Not physical stock. */
+export const TransferSource = z.object({
+  purchaseLineId: Id,
+  purchaseNumber: z.string(),
+  invoiceRef: z.string().nullable(),
+  date: z.string(),
+  material: z.object({ id: Id, name: z.string() }),
+  unit: Unit,
+  unitRate: z.string(),
+  recordedAvailable: z.string(),
+});
+export type TransferSource = z.infer<typeof TransferSource>;
+
+export const SupplierStatement = z.object({
+  supplier: Minimal.extend({ phone: z.string().nullable(), address: z.string().nullable() }),
+  from: z.string().nullable(),
+  to: z.string().nullable(),
+  rows: z.array(
+    z.object({
+      date: z.string(),
+      kind: z.enum(['purchase', 'payment', 'paid_at_purchase', 'return', 'advance_applied']),
+      reference: z.string(),
+      project: ProjectRef.nullable(),
+      description: z.string(),
+      debit: z.string(),
+      credit: z.string(),
+      balance: z.string(),
+    }),
+  ),
+  balance: SupplierBalance,
+  openInvoices: z.array(z.object({ id: Id, number: z.string(), invoiceRef: z.string().nullable(), date: z.string(), project: ProjectRef, total: z.string(), outstanding: z.string() })),
+});
+export type SupplierStatement = z.infer<typeof SupplierStatement>;
+
+export const MaterialPrice = z.object({ date: z.string(), supplier: Minimal, project: ProjectRef, purchaseId: Id, purchaseNumber: z.string(), unit: Unit, qty: z.string(), unitRate: z.string() });
+export type MaterialPrice = z.infer<typeof MaterialPrice>;

@@ -7,7 +7,7 @@ import { Tenant, TenantCtx, type TenantContext } from '../common/access';
 import { conflict, notFound, parse } from '../common/errors';
 import { TenantDb } from '../db/db.module';
 import { PostingService } from './posting.service';
-import { ON_REVERSE, requireKey } from './reverse-hooks';
+import { ON_REVERSE, requireKey, runReverseHook } from './reverse-hooks';
 
 
 ON_REVERSE.opening_balance = async (tx, entryId) => {
@@ -105,7 +105,7 @@ export class FinanceController {
     const { entryId, replay } = await this.posting.once(t, requireKey(key), async (tx) => {
       const original = await this.posting.load(tx, id);
       const reversal = await this.posting.reverse(tx, t, id, reason, requireKey(key));
-      await ON_REVERSE[original.sourceType]?.(tx, id, reversal);
+      await runReverseHook(tx, original.sourceType, id, reversal, { t, posting: this.posting, key: requireKey(key) });
       return reversal;
     });
     res.status(replay ? 200 : 201);

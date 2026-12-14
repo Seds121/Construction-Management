@@ -25,6 +25,12 @@ import { ProjectsController } from './sales/projects.controller';
 import { ProjectsService } from './sales/projects.service';
 import { QuotationsController } from './sales/quotations.controller';
 import { ReceiptsController } from './sales/receipts.controller';
+import { TeamsController } from './teams/teams.controller';
+import { WorkController } from './teams/work.controller';
+import { SuppliersController } from './purchasing/suppliers.controller';
+import { PurchasesController } from './purchasing/purchases.controller';
+import { SupplierPaymentsController } from './purchasing/supplier-payments.controller';
+import { TransfersController } from './purchasing/transfers.controller';
 
 @Module({})
 export class AppModule {
@@ -51,6 +57,12 @@ export class AppModule {
         QuotationsController,
         ProjectsController,
         ReceiptsController,
+        TeamsController,
+        WorkController,
+        SuppliersController,
+        PurchasesController,
+        SupplierPaymentsController,
+        TransfersController,
       ],
       providers: [
         TokensService,

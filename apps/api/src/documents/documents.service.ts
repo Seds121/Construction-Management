@@ -1,7 +1,7 @@
 import { Inject, Injectable, Logger, type OnApplicationShutdown } from '@nestjs/common';
-import type { CustomerStatement, Quotation, Receipt } from '@seds/contracts';
+import type { CustomerStatement, Quotation, Receipt, SupplierPayment, SupplierStatement, TeamPayment } from '@seds/contracts';
 import { company, companyProfile, type Tx } from '@seds/db';
-import { type Brand, quotationHtml, receiptHtml, statementHtml } from '@seds/documents';
+import { type Brand, quotationHtml, receiptHtml, statementHtml, supplierPaymentHtml, supplierStatementHtml, teamPaymentHtml } from '@seds/documents';
 import { eq } from 'drizzle-orm';
 import type { Response } from 'express';
 import { type Browser, chromium } from 'playwright-core';
@@ -51,6 +51,9 @@ export class DocumentsService implements OnApplicationShutdown {
   quotation = (brand: Brand, q: Quotation) => quotationHtml(brand, q);
   receipt = (brand: Brand, r: Receipt) => receiptHtml(brand, r);
   statement = (brand: Brand, s: CustomerStatement) => statementHtml(brand, s);
+  teamPayment = (brand: Brand, p: TeamPayment) => teamPaymentHtml(brand, p);
+  supplierPayment = (brand: Brand, p: SupplierPayment) => supplierPaymentHtml(brand, p);
+  supplierStatement = (brand: Brand, s: SupplierStatement) => supplierStatementHtml(brand, s);
 
   private launch(): Promise<Browser> {
     this.browser ??= chromium
