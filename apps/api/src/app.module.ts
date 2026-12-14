@@ -24,6 +24,9 @@ import { CustomersController } from './sales/customers.controller';
 import { ProjectsController } from './sales/projects.controller';
 import { ProjectsService } from './sales/projects.service';
 import { QuotationsController } from './sales/quotations.controller';
+import { QuoteAiService } from './sales/quote-ai.service';
+import { QuoteSetupController } from './sales/quote-setup.controller';
+import { QuoteSetupService } from './sales/quote-setup.service';
 import { ReceiptsController } from './sales/receipts.controller';
 import { TeamsController } from './teams/teams.controller';
 import { WorkController } from './teams/work.controller';
@@ -60,6 +63,7 @@ export class AppModule {
         AttachmentsController,
         CustomersController,
         QuotationsController,
+        QuoteSetupController,
         ProjectsController,
         ReceiptsController,
         TeamsController,
@@ -82,6 +86,8 @@ export class AppModule {
         PlatformService,
         PostingService,
         DocumentsService,
+        QuoteSetupService,
+        QuoteAiService,
         ProjectsService,
         ReportsService,
         { provide: APP_GUARD, useClass: AccessGuard },

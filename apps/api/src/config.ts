@@ -26,6 +26,16 @@ const Env = z.object({
   LOGIN_RATE_LIMIT_PER_MINUTE: z.coerce.number().default(10),
   /** Chrome or Chromium binary used to render branded PDFs (quotations, receipts, statements). */
   PDF_CHROMIUM_PATH: z.string().optional(),
+  /**
+   * Optional AI quotation assistant. Set only if the operator approves sending
+   * quotation descriptions and the company's catalog names to Anthropic.
+   * Each company must also switch it on in its profile.
+   */
+  ANTHROPIC_API_KEY: z
+    .string()
+    .optional()
+    .transform((v) => v?.trim() || undefined),
+  AI_QUOTATION_MODEL: z.string().default('claude-opus-5-5'),
 });
 
 export type Config = z.infer<typeof Env> & { cookieSecure: boolean; corsOrigins: string[] };

@@ -257,7 +257,7 @@ export class ProjectsController {
           contractType: q.contractType,
           coveredArea: q.coveredArea,
           rate: q.rate,
-          baseValue: isAreaType(q.contractType) ? null : q.baseValue,
+          baseValue: isAreaType(q.contractType) || Number(q.baseValue) <= 0 ? null : q.baseValue,
           discount: q.discount,
           services: lines.map((l) => ({ description: l.description, calcType: l.calcType, qty: l.qty, rate: l.rate, amount: l.amount })),
           floors: [],

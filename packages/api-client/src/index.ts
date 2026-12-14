@@ -97,6 +97,17 @@ import type {
   UpdateCompanyInput,
   UpdateProfileInput,
   UpdateUserInput,
+  AiQuotationInput,
+  AiQuotationResult,
+  ComposeQuotationInput,
+  QuotationDraft,
+  QuoteClause,
+  QuoteClauseInput,
+  QuoteItem,
+  QuoteItemInput,
+  QuoteSetup,
+  QuoteTemplate,
+  QuoteTemplateInput,
 } from '@seds/contracts';
 
 export class ApiRequestError extends Error {
@@ -374,6 +385,17 @@ export function createApiClient(opts: ClientOptions) {
       accept: (id: string) => post<Quotation>(`/quotations/${id}/accept`),
       decline: (id: string) => post<Quotation>(`/quotations/${id}/decline`),
       documentPath: (id: string, format?: 'html') => `/quotations/${id}/document${qs({ format })}`,
+    },
+    quotationSetup: {
+      get: () => get<QuoteSetup>('/quotation-setup'),
+      compose: (input: ComposeQuotationInput) => post<QuotationDraft>('/quotation-setup/compose', input),
+      aiDraft: (input: AiQuotationInput) => post<AiQuotationResult>('/quotation-setup/ai-draft', input),
+      createItem: (input: QuoteItemInput) => post<QuoteItem>('/quotation-setup/items', input),
+      updateItem: (id: string, input: Partial<QuoteItemInput>) => patch<QuoteItem>(`/quotation-setup/items/${id}`, input),
+      createClause: (input: QuoteClauseInput) => post<QuoteClause>('/quotation-setup/clauses', input),
+      updateClause: (id: string, input: Partial<QuoteClauseInput>) => patch<QuoteClause>(`/quotation-setup/clauses/${id}`, input),
+      createTemplate: (input: QuoteTemplateInput) => post<QuoteTemplate>('/quotation-setup/templates', input),
+      updateTemplate: (id: string, input: Partial<QuoteTemplateInput>) => patch<QuoteTemplate>(`/quotation-setup/templates/${id}`, input),
     },
     projects: {
       options: (q?: Query) => get<ProjectMinimal[]>(`/projects/options${qs(q)}`),

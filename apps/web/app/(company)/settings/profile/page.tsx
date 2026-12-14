@@ -12,7 +12,7 @@ const SWATCHES = ['#2563eb', '#4f46e5', '#7c3aed', '#0d9488', '#15803d', '#c2410
 export default function ProfilePage() {
   const qc = useQueryClient();
   const { data: profile, isLoading } = useQuery({ queryKey: ['profile'], queryFn: api.company.profile });
-  const [form, setForm] = useState({ address: '', phones: '', email: '', bankDetails: '', documentFooter: '', quotationTerms: '' });
+  const [form, setForm] = useState({ address: '', phones: '', email: '', bankDetails: '', documentFooter: '', quotationTerms: '', aiQuotationEnabled: false });
   const [saved, setSaved] = useState(false);
 
   useEffect(() => {
@@ -24,6 +24,7 @@ export default function ProfilePage() {
         bankDetails: profile.bankDetails ?? '',
         documentFooter: profile.documentFooter ?? '',
         quotationTerms: profile.quotationTerms ?? '',
+        aiQuotationEnabled: profile.aiQuotationEnabled,
       });
     }
   }, [profile]);
@@ -42,6 +43,7 @@ export default function ProfilePage() {
         bankDetails: form.bankDetails || null,
         documentFooter: form.documentFooter || null,
         quotationTerms: form.quotationTerms || null,
+        aiQuotationEnabled: form.aiQuotationEnabled,
       }),
     onSuccess: (p) => {
       refresh(p);
@@ -142,6 +144,15 @@ export default function ProfilePage() {
             <Field label="Standard quotation terms (optional)" hint="Printed on new quotations; staff can change them per quotation." error={errs.quotationTerms}>
               <Textarea rows={4} value={form.quotationTerms} onChange={(e) => setForm({ ...form, quotationTerms: e.target.value })} />
             </Field>
+            <label className="flex items-start gap-2 text-sm">
+              <input type="checkbox" className="mt-1" checked={form.aiQuotationEnabled} onChange={(e) => setForm({ ...form, aiQuotationEnabled: e.target.checked })} />
+              <span>
+                Use the AI quotation assistant
+                <span className="block text-xs text-slate-500">
+                  Sends the job description you type and the names of your templates, work items and clauses to Anthropic (Claude) to prepare a draft. Customer records are not sent. Works only if SEDS has set up the AI key on the server.
+                </span>
+              </span>
+            </label>
             <p className="text-xs text-slate-500">The registered company name is changed by SEDS.</p>
             <Button type="submit" disabled={save.isPending}>
               Save profile

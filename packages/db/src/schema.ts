@@ -61,6 +61,8 @@ export const companyProfile = pgTable('company_profile', {
   documentFooter: text('document_footer'),
   /** Standard terms printed on new quotations; editable per company. */
   quotationTerms: text('quotation_terms'),
+  /** Company opted in to the AI quotation assistant (also needs the operator's API key). */
+  aiQuotationEnabled: boolean('ai_quotation_enabled').notNull().default(false),
   updatedAt: updatedAt(),
 });
 
@@ -363,6 +365,13 @@ export const quotation = pgTable(
     total: money('total').notNull(),
     validUntil: date('valid_until'),
     terms: text('terms'),
+    /** Work description of the main (area or fixed price) item. */
+    baseDescription: text('base_description'),
+    /** Numbered sections (scope, exclusions, responsibilities, terms …): [{ heading, body }]. */
+    sections: jsonb('sections').$type<{ heading: string; body: string }[]>().notNull().default(sql`'[]'::jsonb`),
+    /** Milestones as a percentage of the total: [{ milestone, percent }]. */
+    paymentSchedule: jsonb('payment_schedule').$type<{ milestone: string; percent: string }[]>().notNull().default(sql`'[]'::jsonb`),
+    templateId: uuid('template_id').references(() => quoteTemplate.id),
     status: text('status', { enum: ['draft', 'sent', 'accepted', 'declined', 'superseded'] }).notNull().default('draft'),
     sentAt: timestamp('sent_at', { withTimezone: true }),
     decidedAt: timestamp('decided_at', { withTimezone: true }),
@@ -392,9 +401,117 @@ export const quotationLine = pgTable(
     qty: qty('qty'),
     rate: money('rate'),
     amount: money('amount').notNull(),
+    /** Free-text unit shown on the quotation (SFT, RFT, Lump sum …). */
+    unit: text('unit'),
+    /** Full work description / specification of the line. */
+    details: text('details'),
     sort: integer('sort').notNull().default(0),
   },
   (t) => [index('quotation_line_quotation_idx').on(t.quotationId), check('quotation_line_amount_ck', sql`${t.amount} > 0`)],
+);
+
+// ---------------------------------------------------------------------------
+// Quotation setup: work-item catalog, clause library and templates
+
+/** Work items, materials and services a company quotes, with unit, default rate and description. */
+export const quoteItem = pgTable(
+  'quote_item',
+  {
+    id: id(),
+    companyId: companyId(),
+    name: text('name').notNull(),
+    kind: text('kind', { enum: ['work', 'material', 'service'] }).notNull().default('work'),
+    unit: text('unit'),
+    calcType: text('calc_type', { enum: ['fixed', 'qty_rate'] }).notNull().default('qty_rate'),
+    defaultRate: money('default_rate'),
+    details: text('details'),
+    status: text('status', { enum: ['active', 'archived'] }).notNull().default('active'),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex('quote_item_company_name_uq').on(t.companyId, t.name)],
+);
+
+/** One term or condition, grouped under a section heading (Scope of work, Exclusions …). */
+export const quoteClause = pgTable(
+  'quote_clause',
+  {
+    id: id(),
+    companyId: companyId(),
+    section: text('section').notNull(),
+    title: text('title').notNull(),
+    body: text('body').notNull(),
+    sort: integer('sort').notNull().default(0),
+    status: text('status', { enum: ['active', 'archived'] }).notNull().default('active'),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex('quote_clause_company_title_uq').on(t.companyId, t.section, t.title)],
+);
+
+/** A starting point for a type of work: prefilled items, clauses and payment schedule. */
+export const quoteTemplate = pgTable(
+  'quote_template',
+  {
+    id: id(),
+    companyId: companyId(),
+    name: text('name').notNull(),
+    contractType: text('contract_type', { enum: CONTRACT_TYPES }).notNull(),
+    defaultRate: money('default_rate'),
+    baseDescription: text('base_description'),
+    validityDays: integer('validity_days'),
+    paymentSchedule: jsonb('payment_schedule').$type<{ milestone: string; percent: string }[]>().notNull().default(sql`'[]'::jsonb`),
+    status: text('status', { enum: ['active', 'archived'] }).notNull().default('active'),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex('quote_template_company_name_uq').on(t.companyId, t.name)],
+);
+
+export const quoteTemplateItem = pgTable(
+  'quote_template_item',
+  {
+    companyId: companyId(),
+    templateId: uuid('template_id')
+      .notNull()
+      .references(() => quoteTemplate.id, { onDelete: 'cascade' }),
+    itemId: uuid('item_id')
+      .notNull()
+      .references(() => quoteItem.id),
+    qty: qty('qty'),
+    sort: integer('sort').notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.templateId, t.itemId] })],
+);
+
+export const quoteTemplateClause = pgTable(
+  'quote_template_clause',
+  {
+    companyId: companyId(),
+    templateId: uuid('template_id')
+      .notNull()
+      .references(() => quoteTemplate.id, { onDelete: 'cascade' }),
+    clauseId: uuid('clause_id')
+      .notNull()
+      .references(() => quoteClause.id),
+    sort: integer('sort').notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.templateId, t.clauseId] })],
+);
+
+/** Clauses added automatically whenever the item is put on a quotation. */
+export const quoteItemClause = pgTable(
+  'quote_item_clause',
+  {
+    companyId: companyId(),
+    itemId: uuid('item_id')
+      .notNull()
+      .references(() => quoteItem.id, { onDelete: 'cascade' }),
+    clauseId: uuid('clause_id')
+      .notNull()
+      .references(() => quoteClause.id),
+  },
+  (t) => [primaryKey({ columns: [t.itemId, t.clauseId] })],
 );
 
 // ---------------------------------------------------------------------------

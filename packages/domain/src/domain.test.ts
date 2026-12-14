@@ -114,3 +114,14 @@ describe('phase 2 contract figures (requirements developer tests)', () => {
     expect(s.remainingBalance.toFixed(2)).toBe('1200000.00');
   });
 });
+
+describe('custom work priced by item lines', () => {
+  it('allows a custom quotation with no main price when it has item lines', () => {
+    const v = computeValue({ contractType: 'custom', services: [{ calcType: 'qty_rate', qty: '1200', rate: '85' }, { calcType: 'fixed', amount: '150000' }] });
+    expect(v.base.toFixed(2)).toBe('0.00');
+    expect(v.total.toFixed(2)).toBe('252000.00');
+  });
+  it('still requires a price for a fixed contract', () => {
+    expect(() => computeValue({ contractType: 'fixed', services: [{ calcType: 'fixed', amount: '1000' }] })).toThrow();
+  });
+});

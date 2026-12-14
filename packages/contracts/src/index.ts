@@ -89,6 +89,7 @@ export const CompanyProfile = z.object({
   bankDetails: z.string().nullable(),
   documentFooter: z.string().nullable(),
   quotationTerms: z.string().nullable(),
+  aiQuotationEnabled: z.boolean(),
 });
 export type CompanyProfile = z.infer<typeof CompanyProfile>;
 
@@ -189,6 +190,7 @@ export const UpdateProfileInput = z.object({
   bankDetails: z.string().trim().max(1000).nullable().optional(),
   documentFooter: z.string().trim().max(1000).nullable().optional(),
   quotationTerms: z.string().trim().max(5000).nullable().optional(),
+  aiQuotationEnabled: z.boolean().optional(),
 });
 export type UpdateProfileInput = z.infer<typeof UpdateProfileInput>;
 
@@ -357,6 +359,10 @@ export const ServiceLineInput = z
     qty: Qty.nullable().optional(),
     rate: PositiveMoney.nullable().optional(),
     amount: PositiveMoney.nullable().optional(),
+    /** Quotations only: unit shown on the line (SFT, RFT, Lump sum …). */
+    unit: OptText(30),
+    /** Quotations only: full work description / specification. */
+    details: OptText(4000),
   })
   .refine((l) => (l.calcType === 'fixed' ? !!l.amount : !!l.qty && !!l.rate), { message: 'Enter the amount, or quantity and rate', path: ['amount'] });
 export type ServiceLineInput = z.infer<typeof ServiceLineInput>;
@@ -374,12 +380,33 @@ const ValueFields = {
   discount: Money.nullable().optional(),
 };
 
+export const QuoteSection = z.object({ heading: Text(150), body: Text(10000) });
+export type QuoteSection = z.infer<typeof QuoteSection>;
+export const PaymentMilestone = z.object({ milestone: Text(200), percent: Percent });
+export type PaymentMilestone = z.infer<typeof PaymentMilestone>;
+const percentTotal = (rows: { percent: string }[]) => Math.round(rows.reduce((a, r) => a + Number(r.percent) * 100, 0));
+export const PaymentSchedule = z
+  .array(PaymentMilestone)
+  .max(20)
+  .refine((rows) => rows.length === 0 || percentTotal(rows) === 10000, 'Milestone percentages must add up to 100');
+
+/** Everything on a quotation except who and where: what templates and the AI assistant fill in. */
+export const QuotationDraftFields = {
+  ...ValueFields,
+  validUntil: IsoDate.nullable().optional(),
+  terms: OptText(10000),
+  /** Work description of the main (area or fixed price) item. */
+  baseDescription: OptText(4000),
+  sections: z.array(QuoteSection).max(40).default([]),
+  /** Percentages of the main work value. */
+  paymentSchedule: PaymentSchedule.default([]),
+  templateId: Id.nullable().optional(),
+};
+
 export const QuotationInput = z.object({
   customerId: Id,
   location: Text(300),
-  ...ValueFields,
-  validUntil: IsoDate.nullable().optional(),
-  terms: OptText(5000),
+  ...QuotationDraftFields,
 });
 export type QuotationInput = z.input<typeof QuotationInput>;
 
@@ -391,6 +418,8 @@ export const ValueLine = z.object({
   qty: z.string().nullable(),
   rate: z.string().nullable(),
   amount: z.string(),
+  unit: z.string().nullable().optional(),
+  details: z.string().nullable().optional(),
 });
 export const Quotation = z.object({
   id: Id,
@@ -408,6 +437,11 @@ export const Quotation = z.object({
   total: z.string(),
   validUntil: z.string().nullable(),
   terms: z.string().nullable(),
+  baseDescription: z.string().nullable(),
+  sections: z.array(QuoteSection),
+  /** Amounts are computed by the server from the main work value. */
+  paymentSchedule: z.array(PaymentMilestone.extend({ amount: z.string() })),
+  templateId: Id.nullable(),
   status: QuotationStatus,
   sentAt: z.string().nullable(),
   decidedAt: z.string().nullable(),
@@ -1336,3 +1370,106 @@ export const CompanyDashboard = z.object({
   monthly: z.array(z.object({ month: z.string(), moneyIn: z.string(), moneyOut: z.string(), overhead: z.string() })),
 });
 export type CompanyDashboard = z.infer<typeof CompanyDashboard>;
+
+// ---------------------------------------------------------------------------
+// Quotation setup: work-item catalog, clause library, templates, AI drafts
+
+export const QuoteItemKind = z.enum(['work', 'material', 'service']);
+export const QUOTE_ITEM_KIND_LABELS: Record<z.infer<typeof QuoteItemKind>, string> = { work: 'Work item', material: 'Material', service: 'Service' };
+export const QuoteItemInput = z.object({
+  name: Text(150),
+  kind: QuoteItemKind.default('work'),
+  unit: OptText(30),
+  calcType: z.enum(['fixed', 'qty_rate']).default('qty_rate'),
+  /** Optional: leave empty when the rate is agreed per job. */
+  defaultRate: PositiveMoney.nullable().optional(),
+  details: OptText(4000),
+  /** Clauses added automatically whenever this item is put on a quotation. */
+  clauseIds: z.array(Id).max(30).default([]),
+  status: RecordStatus.optional(),
+});
+export type QuoteItemInput = z.input<typeof QuoteItemInput>;
+export const QuoteItem = z.object({
+  id: Id,
+  name: z.string(),
+  kind: QuoteItemKind,
+  unit: z.string().nullable(),
+  calcType: z.enum(['fixed', 'qty_rate']),
+  defaultRate: z.string().nullable(),
+  details: z.string().nullable(),
+  clauseIds: z.array(Id),
+  status: RecordStatus,
+});
+export type QuoteItem = z.infer<typeof QuoteItem>;
+
+export const QuoteClauseInput = z.object({
+  section: Text(150),
+  title: Text(150),
+  /** May use {{rate}}, {{area}}, {{base_value}}, {{total}}, {{valid_until}} and {{company}}. */
+  body: Text(5000),
+  sort: z.number().int().min(0).max(100000).default(0),
+  status: RecordStatus.optional(),
+});
+export type QuoteClauseInput = z.input<typeof QuoteClauseInput>;
+export const QuoteClause = z.object({ id: Id, section: z.string(), title: z.string(), body: z.string(), sort: z.number(), status: RecordStatus });
+export type QuoteClause = z.infer<typeof QuoteClause>;
+
+export const QuoteTemplateInput = z.object({
+  name: Text(120),
+  contractType: ContractType,
+  defaultRate: PositiveMoney.nullable().optional(),
+  baseDescription: OptText(4000),
+  validityDays: z.number().int().min(1).max(365).nullable().optional(),
+  paymentSchedule: PaymentSchedule.default([]),
+  items: z.array(z.object({ itemId: Id, qty: Qty.nullable().optional() })).max(50).default([]),
+  clauseIds: z.array(Id).max(100).default([]),
+  status: RecordStatus.optional(),
+});
+export type QuoteTemplateInput = z.input<typeof QuoteTemplateInput>;
+export const QuoteTemplate = z.object({
+  id: Id,
+  name: z.string(),
+  contractType: ContractType,
+  defaultRate: z.string().nullable(),
+  baseDescription: z.string().nullable(),
+  validityDays: z.number().nullable(),
+  paymentSchedule: z.array(PaymentMilestone),
+  items: z.array(z.object({ itemId: Id, qty: z.string().nullable() })),
+  clauseIds: z.array(Id),
+  status: RecordStatus,
+});
+export type QuoteTemplate = z.infer<typeof QuoteTemplate>;
+
+export const QuoteSetup = z.object({ items: z.array(QuoteItem), clauses: z.array(QuoteClause), templates: z.array(QuoteTemplate), aiAvailable: z.boolean() });
+export type QuoteSetup = z.infer<typeof QuoteSetup>;
+
+/** Build a quotation draft from a template and/or catalog items. Nothing is saved. */
+export const ComposeQuotationInput = z.object({
+  templateId: Id.nullable().optional(),
+  items: z.array(z.object({ itemId: Id, qty: Qty.nullable().optional() })).max(50).default([]),
+  clauseIds: z.array(Id).max(100).default([]),
+  coveredArea: Area.nullable().optional(),
+  rate: PositiveMoney.nullable().optional(),
+});
+export type ComposeQuotationInput = z.input<typeof ComposeQuotationInput>;
+
+export const QuotationDraft = z.object({
+  contractType: ContractType,
+  coveredArea: z.string().nullable(),
+  rate: z.string().nullable(),
+  baseValue: z.string().nullable(),
+  baseDescription: z.string().nullable(),
+  services: z.array(ServiceLineInput),
+  sections: z.array(QuoteSection),
+  paymentSchedule: z.array(PaymentMilestone),
+  validUntil: z.string().nullable(),
+  templateId: Id.nullable(),
+  /** Points the user must check before saving (missing rates, unclear requests …). */
+  warnings: z.array(z.string()),
+});
+export type QuotationDraft = z.infer<typeof QuotationDraft>;
+
+export const AiQuotationInput = z.object({ prompt: z.string().trim().min(10).max(2000) });
+export type AiQuotationInput = z.infer<typeof AiQuotationInput>;
+export const AiQuotationResult = z.object({ draft: QuotationDraft, summary: z.string() });
+export type AiQuotationResult = z.infer<typeof AiQuotationResult>;
