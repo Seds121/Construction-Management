@@ -1,0 +1,137 @@
+import { Injectable } from '@nestjs/common';
+import { companyProfile, company, membership, moduleEntitlement, role, rolePermission, appUser, type Tx } from '@seds/db';
+import type { Me } from '@seds/contracts';
+import { isModuleKey, isPermissionKey, type Grant, type ModuleKey } from '@seds/permissions';
+import { and, asc, eq } from 'drizzle-orm';
+import { TenantDb } from '../db/db.module';
+import { StorageService } from '../storage/storage.service';
+
+export interface MembershipAccess {
+  companyStatus: 'active' | 'suspended';
+  membershipStatus: 'active' | 'inactive';
+  roleId: string;
+  roleName: string;
+  modules: ModuleKey[];
+  grants: Grant[];
+}
+
+/** Reads what a user may do in a company. Used by the access guard and by GET /me. */
+@Injectable()
+export class AccessLoader {
+  constructor(
+    private readonly tenantDb: TenantDb,
+    private readonly storage: StorageService,
+  ) {}
+
+  async loadInTx(tx: Tx, companyId: string, userId: string): Promise<MembershipAccess | null> {
+    const [row] = await tx
+      .select({
+        companyStatus: company.status,
+        membershipStatus: membership.status,
+        roleId: membership.roleId,
+        roleName: role.name,
+      })
+      .from(membership)
+      .innerJoin(company, eq(company.id, membership.companyId))
+      .innerJoin(role, eq(role.id, membership.roleId))
+      .where(and(eq(membership.companyId, companyId), eq(membership.userId, userId)));
+    if (!row) return null;
+    const mods = await tx
+      .select({ key: moduleEntitlement.moduleKey })
+      .from(moduleEntitlement)
+      .where(and(eq(moduleEntitlement.companyId, companyId), eq(moduleEntitlement.enabled, true)));
+    const perms = await tx
+      .select({ key: rolePermission.permissionKey, projectScoped: rolePermission.projectScoped })
+      .from(rolePermission)
+      .where(eq(rolePermission.roleId, row.roleId));
+    return {
+      ...row,
+      modules: mods.map((m) => m.key).filter(isModuleKey),
+      grants: perms.filter((p) => isPermissionKey(p.key)).map((p) => ({ key: p.key as Grant['key'], projectScoped: p.projectScoped })),
+    };
+  }
+
+  load(companyId: string, userId: string) {
+    return this.tenantDb.run({ companyId, userId }, (tx) => this.loadInTx(tx, companyId, userId));
+  }
+
+  /** Active memberships in active companies, oldest first. */
+  async memberships(userId: string) {
+    return this.tenantDb.asUser(userId, (tx) =>
+      tx
+        .select({
+          companyId: membership.companyId,
+          companyName: company.name,
+          companyStatus: company.status,
+          roleName: role.name,
+        })
+        .from(membership)
+        .innerJoin(company, eq(company.id, membership.companyId))
+        .innerJoin(role, eq(role.id, membership.roleId))
+        .where(and(eq(membership.userId, userId), eq(membership.status, 'active')))
+        .orderBy(asc(membership.createdAt)),
+    );
+  }
+
+  async buildMe(userId: string, companyId: string | null): Promise<Me> {
+    const memberships = await this.memberships(userId);
+    const base = await this.tenantDb.asUser(userId, async (tx) => {
+      const [u] = await tx
+        .select({ id: appUser.id, name: appUser.name, email: appUser.email, phone: appUser.phone, isPlatformAdmin: appUser.isPlatformAdmin })
+        .from(appUser)
+        .where(eq(appUser.id, userId));
+      return u;
+    });
+    if (!base) throw new Error('User vanished');
+    const me: Me = {
+      user: base,
+      company: null,
+      role: null,
+      modules: [],
+      grants: [],
+      memberships: memberships
+        .filter((m) => m.companyStatus === 'active')
+        .map(({ companyId: id, companyName, roleName }) => ({ companyId: id, companyName, roleName })),
+    };
+    if (!companyId) return me;
+
+    return this.tenantDb.run({ companyId, userId }, async (tx) => {
+      const access = await this.loadInTx(tx, companyId, userId);
+      if (!access || access.membershipStatus !== 'active') return me;
+      const profile = await this.profileInTx(tx, companyId);
+      return {
+        ...me,
+        company: profile,
+        role: { id: access.roleId, name: access.roleName },
+        modules: access.modules,
+        grants: access.grants,
+      };
+    });
+  }
+
+  async profileInTx(tx: Tx, companyId: string) {
+    const [p] = await tx
+      .select({
+        companyId: company.id,
+        code: company.code,
+        name: company.name,
+        status: company.status,
+        logoKey: companyProfile.logoKey,
+        address: companyProfile.address,
+        phones: companyProfile.phones,
+        email: companyProfile.email,
+        bankDetails: companyProfile.bankDetails,
+        documentFooter: companyProfile.documentFooter,
+      })
+      .from(company)
+      .leftJoin(companyProfile, eq(companyProfile.companyId, company.id))
+      .where(eq(company.id, companyId));
+    if (!p) throw new Error('Company not visible');
+    const { logoKey, ...rest } = p;
+    return {
+      ...rest,
+      phones: rest.phones ?? [],
+      logoUrl: logoKey ? await this.storage.signedUrl(logoKey, 3600) : null,
+    };
+  }
+}

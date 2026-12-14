@@ -1,0 +1,16 @@
+node_modules
+dist
+.next
+.turbo
+.expo
+*.tsbuildinfo
+.env
+.env.*
+!.env.example
+coverage
+/storage/
+apps/api/storage/
+apps/mobile/ios
+apps/mobile/android
+apps/web/next-env.d.ts
+dist-check

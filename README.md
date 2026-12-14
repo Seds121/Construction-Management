@@ -1,0 +1,82 @@
+# SEDS Construction ERP
+
+Cloud, multi-company construction management software. SEDS owns the product; Home Solution is the first company, MZS the second. Each company sees only its own records, with its own logo, users, roles and licensed modules.
+
+This repository is built in five phases (see [Roadmap](#roadmap)). **Phase 1 is in place:** the multi-company foundation, branding, roles and module access, plus the ledger core and the mobile app shell.
+
+## Layout
+
+| Path | What it is |
+| --- | --- |
+| `apps/api` | NestJS API. The only thing that touches the database. Runs every access check. |
+| `apps/web` | Next.js web app: SEDS platform console and the company app. Works in phone browsers too. |
+| `apps/mobile` | Expo (React Native) app for staff on site. Phase 1: sign-in, branding, company switch. |
+| `packages/db` | Drizzle schema, SQL migrations (row-level security, ledger rules), bootstrap and seed scripts. |
+| `packages/contracts` | Zod request/response schemas shared by API, web and mobile. |
+| `packages/permissions` | Module keys, permission keys, default roles and the `can()` helper. |
+| `packages/domain` | Money (decimal.js, never floats) and ledger helpers. |
+| `packages/api-client` | Typed API client used by web and mobile. |
+
+## How access works
+
+Every request passes, in order: **company active → member active → module enabled → permission held**. All checks run on the server; the apps only hide what the server would refuse.
+
+Tenant isolation is enforced twice:
+
+1. The API reads the company from the signed-in session, never from the URL.
+2. PostgreSQL row-level security: the API connects as `seds_app`, which only sees rows whose `company_id` matches the transaction's `app.company_id`. A bug in the API cannot leak one company's data to another.
+
+The SEDS console uses a separate `seds_platform` role that can manage companies, licences, logos and users but has **no grants** on business tables, so SEDS manages licences without access to company finances.
+
+## Ledger
+
+Double-entry underneath, simple screens on top. Every posting is balanced (checked in code and again by a deferred database trigger at commit), carries an idempotency key so a double click or mobile retry posts once, and is immutable: corrections are reversals that keep the original visible.
+
+## First run
+
+Requirements: Node 22+, pnpm 10, PostgreSQL 16+ (or `docker compose up -d`).
+
+```bash
+pnpm install
+cp .env.example .env            # then edit the passwords and JWT_SECRET
+set -a; source .env; set +a
+pnpm db:bootstrap               # creates the 3 database roles and the database (admin connection)
+pnpm db:migrate                 # applies migrations as seds_owner
+pnpm db:seed                    # creates the first SEDS platform administrator
+pnpm build
+pnpm --filter @seds/api start   # API on :4000
+pnpm --filter @seds/web dev     # web on :3000 (proxies /api/v1 to the API)
+```
+
+Sign in at http://localhost:3000 with the platform administrator, create a company with its first administrator and modules, upload its logo, then sign in as that administrator.
+
+Mobile: set `EXPO_PUBLIC_API_URL` to an address your phone can reach (see `apps/mobile/.env.example`), then `pnpm --filter @seds/mobile dev` and open it in Expo Go.
+
+## Tests
+
+```bash
+pnpm test
+```
+
+The API tests create a fresh `seds_test` database (override the admin connection with `TEST_DATABASE_URL_ADMIN`) and run the phase 1 gate from the requirements' developer tests, including:
+
+- MZS cannot read Home Solution records by direct URL, and the database hides them from the API role.
+- A disabled module answers 404; a suspended company is blocked while its records are kept.
+- A data-entry user cannot see profit, manage users or reverse entries.
+- SEDS's database role is refused on business tables.
+- Opening balance posts once under duplicate and concurrent submissions; reversals keep history and cannot be repeated.
+- Every route declares an access rule; every table with `company_id` has row-level security.
+
+CI (GitHub Actions) runs build, typecheck, all tests against Postgres 16, and an Android bundle of the mobile app.
+
+## Roadmap
+
+| Phase | Deliverable | Status |
+| --- | --- | --- |
+| 1 | Multi-company foundation, branding, roles and module access; ledger core; mobile shell | Done |
+| 2 | Customers, quotations, contracts, projects, client receipts; first mobile forms | Next |
+| 3 | Teams, work measurements, purchases, supplier payments, transfers | |
+| 4 | Company expenses, salaries, central account, dashboards and exports | |
+| 5 | End-to-end testing, security checks, Home Solution pilot, then MZS onboarding | |
+
+Each phase is done when its requirements' developer-test numbers come out exactly, as automated tests.
