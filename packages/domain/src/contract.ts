@@ -91,6 +91,9 @@ export function computeValue(input: ValueInput): ValueResult {
       if (!present(input.rate) || new Decimal(input.rate).lte(0)) throw new ContractValueError('Enter the rate per sq. ft.', 'rate');
       base = money(coveredArea.times(input.rate));
     }
+  } else if (input.contractType === 'custom' && !present(input.baseValue) && (input.services?.length ?? 0) > 0) {
+    // Custom work priced entirely by its item lines (finishing, renovation).
+    base = money(0);
   } else {
     if (!present(input.baseValue) || new Decimal(input.baseValue).lte(0)) {
       throw new ContractValueError('Enter the contract price', 'baseValue');

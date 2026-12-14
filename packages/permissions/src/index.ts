@@ -62,6 +62,7 @@ export const PERMISSIONS = [
   def('project.update_stage', 'Update project stage', 'projects', true),
   def('contract.create', 'Create contracts, variations and payment stages', 'sales'),
   def('quotation.create', 'Create quotations', 'sales'),
+  def('quotation.setup', 'Manage quotation templates, work items and terms', 'sales'),
   def('receipt.create', 'Enter client payments', 'sales', true),
   def('team.manage', 'Manage teams and assign them to projects', 'teams'),
   def('team_payment.create', 'Enter team work and payments', 'teams', true),

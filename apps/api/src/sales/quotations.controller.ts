@@ -1,6 +1,7 @@
 import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query, Res } from '@nestjs/common';
 import { ListQuery, type Quotation, QuotationInput, QuotationStatus } from '@seds/contracts';
-import { companyProfile, contract, customer, quotation, quotationLine, type Tx } from '@seds/db';
+import { companyProfile, contract, customer, quotation, quotationLine, quoteTemplate, type Tx } from '@seds/db';
+import { scheduleAmounts } from '@seds/domain';
 import { and, asc, count, desc, eq, ilike, ne, or, type SQL } from 'drizzle-orm';
 import type { Response } from 'express';
 import { z } from 'zod';
@@ -10,7 +11,7 @@ import { AppError, conflict, notFound, parse } from '../common/errors';
 import { TenantDb } from '../db/db.module';
 import { DocumentsService } from '../documents/documents.service';
 import { nextDocumentNumber } from '../finance/posting.service';
-import { isAreaType, serviceRows, value } from './value';
+import { isAreaType, quotationRows, value } from './value';
 
 const QuotationListQuery = ListQuery.extend({
   status: QuotationStatus.optional(),
@@ -63,14 +64,31 @@ export class QuotationsController {
       total: q.total,
       validUntil: q.validUntil,
       terms: q.terms,
+      baseDescription: q.baseDescription,
+      sections: q.sections,
+      paymentSchedule: QuotationsController.schedule(q),
+      templateId: q.templateId,
       status: q.status,
       sentAt: q.sentAt?.toISOString() ?? null,
       decidedAt: q.decidedAt?.toISOString() ?? null,
       createdAt: q.createdAt.toISOString(),
-      lines: lines.map((l) => ({ id: l.id, description: l.description, calcType: l.calcType, qty: l.qty, rate: l.rate, amount: l.amount })),
+      lines: lines.map((l) => ({ id: l.id, description: l.description, calcType: l.calcType, qty: l.qty, rate: l.rate, amount: l.amount, unit: l.unit, details: l.details })),
       projectId: linked?.projectId ?? null,
       versions,
     };
+  }
+
+  /** Milestone amounts from the main work value (or the total when the work is priced by item lines only). */
+  static schedule(q: { baseValue: string; total: string; paymentSchedule: { milestone: string; percent: string }[] }) {
+    const basis = Number(q.baseValue) > 0 ? q.baseValue : q.total;
+    const amounts = scheduleAmounts(basis, q.paymentSchedule.map((m) => m.percent));
+    return q.paymentSchedule.map((m, i) => ({ ...m, amount: amounts[i]!.toFixed(2) }));
+  }
+
+  private async assertTemplate(tx: Tx, companyId: string, id: string | null | undefined) {
+    if (!id) return;
+    const [x] = await tx.select({ id: quoteTemplate.id }).from(quoteTemplate).where(and(eq(quoteTemplate.id, id), eq(quoteTemplate.companyId, companyId)));
+    if (!x) throw new AppError(400, 'validation_failed', 'Unknown template', { templateId: ['Unknown template'] });
   }
 
   private async assertCustomer(tx: Tx, companyId: string, id: string) {
@@ -96,12 +114,16 @@ export class QuotationsController {
         total: v.total.toFixed(2),
         validUntil: input.validUntil ?? null,
         terms: input.terms ?? null,
+        baseDescription: input.baseDescription ?? null,
+        sections: input.sections,
+        paymentSchedule: input.paymentSchedule,
+        templateId: input.templateId ?? null,
         updatedAt: new Date(),
       })
       .where(eq(quotation.id, id));
     await tx.delete(quotationLine).where(eq(quotationLine.quotationId, id));
     if (input.services.length) {
-      await tx.insert(quotationLine).values(serviceRows(input.services, v.services).map((r) => ({ ...r, companyId, quotationId: id })));
+      await tx.insert(quotationLine).values(quotationRows(input.services, v.services).map((r) => ({ ...r, companyId, quotationId: id })));
     }
   }
 
@@ -152,6 +174,7 @@ export class QuotationsController {
     const input = parse(QuotationInput, body);
     return this.db.run(t, async (tx) => {
       await this.assertCustomer(tx, t.companyId, input.customerId);
+      await this.assertTemplate(tx, t.companyId, input.templateId);
       let terms = input.terms;
       if (terms === undefined) {
         const [p] = await tx.select({ terms: companyProfile.quotationTerms }).from(companyProfile).where(eq(companyProfile.companyId, t.companyId));
@@ -187,6 +210,7 @@ export class QuotationsController {
       const before = await QuotationsController.load(tx, t.companyId, id);
       if (before.status !== 'draft') throw conflict('Only a draft can be edited. Revise the quotation to change it.');
       await this.assertCustomer(tx, t.companyId, input.customerId);
+      await this.assertTemplate(tx, t.companyId, input.templateId);
       await this.writeValue(tx, t.companyId, id, input);
       const after = await QuotationsController.load(tx, t.companyId, id);
       await audit(tx, t, 'quotation.update', 'quotation', id, { total: before.total }, { total: after.total });

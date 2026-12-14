@@ -64,6 +64,20 @@
       "when": 1797233978770,
       "tag": "0008_phase4_security",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797250885368,
+      "tag": "0009_phase6_quotation_setup",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797250966449,
+      "tag": "0010_phase6_security",
+      "breakpoints": true
     }
   ]
 }

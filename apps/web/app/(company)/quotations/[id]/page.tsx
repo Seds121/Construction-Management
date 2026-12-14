@@ -1,6 +1,6 @@
 'use client';
 import { CONTRACT_TYPE_LABELS } from '@seds/contracts';
-import { formatPKR } from '@seds/domain';
+import { fillPlaceholders, formatPKR, rupeesInWords } from '@seds/domain';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
@@ -9,12 +9,13 @@ import { STATUS_TONE } from '@/components/sales/lines';
 import { QuotationForm } from '@/components/sales/quotation-form';
 import { Alert, Badge, Button, Card, PageHeader, Spinner, Table } from '@/components/ui';
 import { api, errorMessage } from '@/lib/api';
-import { useCan } from '@/lib/session';
+import { useCan, useMe } from '@/lib/session';
 
 export default function QuotationPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const can = useCan();
+  const me = useMe().data;
   const qc = useQueryClient();
   const [editing, setEditing] = useState(false);
   const q = useQuery({ queryKey: ['quotation', id], queryFn: () => api.quotations.get(id) });
@@ -30,6 +31,7 @@ export default function QuotationPage() {
   if (!q.data) return <Alert>{errorMessage(q.error)}</Alert>;
   const d = q.data;
   const isArea = d.contractType === 'without_material' || d.contractType === 'with_material';
+  const fill = (text: string) => fillPlaceholders(text, { rate: d.rate, area: d.coveredArea, baseValue: d.baseValue, total: d.total, validUntil: d.validUntil, company: me?.company?.name });
 
   if (editing) {
     return (
@@ -90,35 +92,83 @@ export default function QuotationPage() {
       />
       {act.error && <Alert>{errorMessage(act.error)}</Alert>}
       <div className="grid gap-6 lg:grid-cols-[2fr_1fr]">
-        <Card title="Quotation">
-          <Table head={['Description', 'Calculation', 'PKR']}>
-            <tr>
-              <td className="px-2 py-2">{CONTRACT_TYPE_LABELS[d.contractType]} construction</td>
-              <td className="px-2 py-2">{isArea ? `${Number(d.coveredArea).toLocaleString('en-PK')} sq. ft. x ${formatPKR(d.rate!)}` : 'Fixed'}</td>
-              <td className="px-2 py-2">{formatPKR(d.baseValue)}</td>
-            </tr>
-            {d.lines.map((l) => (
-              <tr key={l.id}>
-                <td className="px-2 py-2">{l.description}</td>
-                <td className="px-2 py-2">{l.calcType === 'qty_rate' ? `${l.qty} x ${formatPKR(l.rate!)}` : 'Fixed'}</td>
-                <td className="px-2 py-2">{formatPKR(l.amount)}</td>
-              </tr>
-            ))}
-            {d.discount !== '0.00' && (
-              <tr>
-                <td className="px-2 py-2">Discount</td>
+        <div className="space-y-6">
+          <Card title="Bill of quantities">
+            <Table head={['Description of work', 'Unit', 'Calculation', 'PKR']}>
+              {(isArea || Number(d.baseValue) > 0) && (
+                <tr>
+                  <td className="px-2 py-2">
+                    <div className="font-medium">{CONTRACT_TYPE_LABELS[d.contractType]} construction</div>
+                    {d.baseDescription && <div className="mt-1 whitespace-pre-line text-xs text-slate-500">{fill(d.baseDescription)}</div>}
+                  </td>
+                  <td className="px-2 py-2">{isArea ? 'SFT' : 'Lump sum'}</td>
+                  <td className="px-2 py-2">{isArea ? `${Number(d.coveredArea).toLocaleString('en-PK')} sq. ft. x ${formatPKR(d.rate!)}` : 'Fixed'}</td>
+                  <td className="px-2 py-2">{formatPKR(d.baseValue)}</td>
+                </tr>
+              )}
+              {d.lines.map((l) => (
+                <tr key={l.id}>
+                  <td className="px-2 py-2">
+                    <div className="font-medium">{l.description}</div>
+                    {l.details && <div className="mt-1 whitespace-pre-line text-xs text-slate-500">{fill(l.details)}</div>}
+                  </td>
+                  <td className="px-2 py-2">{l.unit ?? (l.calcType === 'fixed' ? 'Lump sum' : '')}</td>
+                  <td className="px-2 py-2">{l.calcType === 'qty_rate' ? `${Number(l.qty)} x ${formatPKR(l.rate!)}` : 'Fixed'}</td>
+                  <td className="px-2 py-2">{formatPKR(l.amount)}</td>
+                </tr>
+              ))}
+              {d.discount !== '0.00' && (
+                <tr>
+                  <td className="px-2 py-2">Discount</td>
+                  <td />
+                  <td />
+                  <td className="px-2 py-2">-{formatPKR(d.discount)}</td>
+                </tr>
+              )}
+              <tr className="font-semibold">
+                <td className="px-2 py-2">Total quotation</td>
                 <td />
-                <td className="px-2 py-2">-{formatPKR(d.discount)}</td>
+                <td />
+                <td className="px-2 py-2">{formatPKR(d.total)}</td>
               </tr>
-            )}
-            <tr className="font-semibold">
-              <td className="px-2 py-2">Total quotation</td>
-              <td />
-              <td className="px-2 py-2">{formatPKR(d.total)}</td>
-            </tr>
-          </Table>
-          {d.terms && <p className="mt-4 whitespace-pre-line text-sm text-slate-600">{d.terms}</p>}
-        </Card>
+            </Table>
+            <p className="mt-2 text-sm italic text-slate-600">{rupeesInWords(d.total)}</p>
+          </Card>
+          {d.paymentSchedule.length > 0 && (
+            <Card title="Payment schedule">
+              <Table head={['#', 'Milestone', '%', 'PKR']}>
+                {d.paymentSchedule.map((m, i) => (
+                  <tr key={i}>
+                    <td className="px-2 py-2">{i + 1}</td>
+                    <td className="px-2 py-2">{m.milestone}</td>
+                    <td className="px-2 py-2">{Number(m.percent)}%</td>
+                    <td className="px-2 py-2">{formatPKR(m.amount)}</td>
+                  </tr>
+                ))}
+              </Table>
+            </Card>
+          )}
+          {(d.sections.length > 0 || d.terms) && (
+            <Card title="Scope, terms and conditions">
+              <div className="space-y-4">
+                {d.sections.map((s, i) => (
+                  <div key={i}>
+                    <h3 className="text-sm font-semibold text-slate-800">
+                      {i + 1}. {s.heading}
+                    </h3>
+                    <p className="mt-1 whitespace-pre-line text-sm text-slate-600">{fill(s.body)}</p>
+                  </div>
+                ))}
+                {d.terms && (
+                  <div>
+                    <h3 className="text-sm font-semibold text-slate-800">{d.sections.length ? 'Other terms' : 'Terms'}</h3>
+                    <p className="mt-1 whitespace-pre-line text-sm text-slate-600">{fill(d.terms)}</p>
+                  </div>
+                )}
+              </div>
+            </Card>
+          )}
+        </div>
         <Card title="Status">
           <Badge tone={STATUS_TONE[d.status]}>{d.status}</Badge>
           {d.validUntil && <p className="mt-2 text-sm text-slate-600">Valid until {d.validUntil}</p>}

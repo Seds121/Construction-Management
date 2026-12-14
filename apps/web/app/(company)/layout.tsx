@@ -40,6 +40,7 @@ const NAV: NavItem[] = [
   { href: '/settings/users', label: 'Users', module: 'core', permission: 'user.manage' },
   { href: '/settings/roles', label: 'Roles', module: 'core', permission: 'role.manage' },
   { href: '/settings/stages', label: 'Project stages', module: 'projects', permission: 'project.create' },
+  { href: '/settings/quotation-setup', label: 'Quotation templates', module: 'sales', permission: 'quotation.setup' },
   { href: '/settings/catalog', label: 'Trades and materials', module: 'core', permission: ['team.manage', 'supplier.manage'] },
   { href: '/settings/expense-categories', label: 'Expense categories', module: 'expenses', permission: 'account.manage' },
 ];

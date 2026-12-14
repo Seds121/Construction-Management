@@ -131,6 +131,7 @@ export class AccessLoader {
         bankDetails: companyProfile.bankDetails,
         documentFooter: companyProfile.documentFooter,
         quotationTerms: companyProfile.quotationTerms,
+        aiQuotationEnabled: companyProfile.aiQuotationEnabled,
       })
       .from(company)
       .leftJoin(companyProfile, eq(companyProfile.companyId, company.id))
@@ -140,6 +141,7 @@ export class AccessLoader {
     return {
       ...rest,
       phones: rest.phones ?? [],
+      aiQuotationEnabled: rest.aiQuotationEnabled ?? false,
       logoUrl: logoKey ? await this.storage.signedUrl(logoKey, 3600) : null,
     };
   }

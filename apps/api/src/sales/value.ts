@@ -24,3 +24,8 @@ export function serviceRows(services: ServiceLineInput[], amounts: { toFixed(n: 
 }
 
 export const isAreaType = (t: ContractType) => t === 'without_material' || t === 'with_material';
+
+/** Quotation lines also keep the unit and full work description. */
+export function quotationRows(services: ServiceLineInput[], amounts: { toFixed(n: number): string }[]) {
+  return serviceRows(services, amounts).map((r, i) => ({ ...r, unit: services[i]!.unit ?? null, details: services[i]!.details ?? null }));
+}
