@@ -1,9 +1,26 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { SessionProvider } from '@/lib/session';
+import { SessionProvider, useSession } from '@/lib/session';
+import { ThemeProvider, useColors } from '@/theme';
+
+/** Theme from the phone's light/dark setting plus the signed-in company's brand colour. */
+function Themed({ children }: { children: ReactNode }) {
+  const { me } = useSession();
+  return <ThemeProvider brandColor={me?.company?.brandColor}>{children}</ThemeProvider>;
+}
+
+function Screens() {
+  const c = useColors();
+  return (
+    <>
+      <StatusBar style={c.dark ? 'light' : 'dark'} />
+      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.bg } }} />
+    </>
+  );
+}
 
 export default function RootLayout() {
   const [client] = useState(() => new QueryClient());
@@ -11,8 +28,9 @@ export default function RootLayout() {
     <SafeAreaProvider>
       <QueryClientProvider client={client}>
         <SessionProvider>
-          <StatusBar style="dark" />
-          <Stack screenOptions={{ headerShown: false }} />
+          <Themed>
+            <Screens />
+          </Themed>
         </SessionProvider>
       </QueryClientProvider>
     </SafeAreaProvider>

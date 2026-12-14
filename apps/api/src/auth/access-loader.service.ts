@@ -125,6 +125,7 @@ export class AccessLoader {
         name: company.name,
         status: company.status,
         logoKey: companyProfile.logoKey,
+        brandColor: companyProfile.brandColor,
         address: companyProfile.address,
         phones: companyProfile.phones,
         email: companyProfile.email,

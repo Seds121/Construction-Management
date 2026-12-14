@@ -52,6 +52,8 @@ export const companyProfile = pgTable('company_profile', {
     .primaryKey()
     .references(() => company.id),
   logoKey: text('logo_key'),
+  /** Accent colour for the company's screens (#rrggbb); null uses the default blue. */
+  brandColor: text('brand_color'),
   address: text('address'),
   phones: text('phones').array().notNull().default(sql`'{}'::text[]`),
   email: text('email'),

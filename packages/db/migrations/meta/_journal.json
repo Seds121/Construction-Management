@@ -68,15 +68,22 @@
     {
       "idx": 9,
       "version": "7",
-      "when": 1797250885368,
-      "tag": "0009_phase6_quotation_setup",
+      "when": 1797250836941,
+      "tag": "0009_brand_color",
       "breakpoints": true
     },
     {
       "idx": 10,
       "version": "7",
-      "when": 1797250966449,
-      "tag": "0010_phase6_security",
+      "when": 1797252528127,
+      "tag": "0010_quotation_setup",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1797252528976,
+      "tag": "0011_quotation_security",
       "breakpoints": true
     }
   ]

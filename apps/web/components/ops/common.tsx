@@ -18,7 +18,7 @@ export function LinkButton({ href, children, secondary }: { href: string; childr
       href={href}
       className={
         secondary
-          ? 'rounded-md border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium hover:bg-slate-50'
+          ? 'rounded-md border border-slate-300 bg-surface px-3.5 py-2 text-sm font-medium hover:bg-slate-50'
           : 'rounded-md bg-brand-600 px-3.5 py-2 text-sm font-medium text-white hover:bg-brand-700'
       }
     >

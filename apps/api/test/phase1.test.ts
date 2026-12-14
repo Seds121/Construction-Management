@@ -213,6 +213,16 @@ describe('02 Company branding and user access', () => {
     expect(logo.status).toBe(400);
   });
 
+  it('sets the company brand colour, which reaches every member through /me', async () => {
+    const c = client(app, hsOwner);
+    expect((await c.patch('/company/profile', { brandColor: 'blue' })).status).toBe(400);
+    const res = await c.patch('/company/profile', { brandColor: '#0D9488' });
+    expect(res.status).toBe(200);
+    expect(res.body.brandColor).toBe('#0d9488');
+    expect(((await c.get('/me')).body as Me).company!.brandColor).toBe('#0d9488');
+    expect((await c.patch('/company/profile', { brandColor: null })).body.brandColor).toBeNull();
+  });
+
   it('creates a data-entry employee who cannot see profit, manage users or reverse entries', async () => {
     const roles = (await client(app, hsOwner).get('/roles')).body as Role[];
     expect(roles.map((r) => r.name)).toEqual(['Owner', 'Accountant', 'Site manager', 'Data entry']);

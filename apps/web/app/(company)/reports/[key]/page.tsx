@@ -39,7 +39,7 @@ function ReportView() {
   const projects = useQuery({ queryKey: ['projects', 'options'], queryFn: () => api.projects.options({}), enabled: key === 'project-costs' });
   const rep: Report | undefined = r.data;
   const exportLink = (format: 'pdf' | 'xlsx' | 'csv', label: string) => (
-    <a key={format} className="rounded-md border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium hover:bg-slate-50" href={api.url(api.reports.exportPath(key, format, query))} target="_blank" rel="noreferrer">
+    <a key={format} className="rounded-md border border-slate-300 bg-surface px-3.5 py-2 text-sm font-medium hover:bg-slate-50" href={api.url(api.reports.exportPath(key, format, query))} target="_blank" rel="noreferrer">
       {label}
     </a>
   );

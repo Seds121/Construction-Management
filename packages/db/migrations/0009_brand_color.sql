@@ -1,0 +1,1 @@
+ALTER TABLE "company_profile" ADD COLUMN "brand_color" text;

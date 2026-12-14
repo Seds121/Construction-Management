@@ -23,7 +23,7 @@ export default function SalaryPaymentPage() {
         title={`Salary payment ${p.number}`}
         subtitle={`${p.employee.name} · ${p.month.slice(0, 7)}`}
         actions={
-          <a className="rounded-md border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium" href={api.url(api.salaries.paymentDocumentPath(p.id))} target="_blank" rel="noreferrer">
+          <a className="rounded-md border border-slate-300 bg-surface px-3.5 py-2 text-sm font-medium" href={api.url(api.salaries.paymentDocumentPath(p.id))} target="_blank" rel="noreferrer">
             Voucher PDF
           </a>
         }
