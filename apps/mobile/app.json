@@ -6,9 +6,26 @@
     "version": "0.1.0",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
-    "ios": { "bundleIdentifier": "com.seds.erp", "supportsTablet": true },
-    "android": { "package": "com.seds.erp" },
-    "plugins": ["expo-router", "expo-secure-store"],
-    "experiments": { "typedRoutes": false }
+    "ios": {
+      "bundleIdentifier": "com.seds.erp",
+      "supportsTablet": true
+    },
+    "android": {
+      "package": "com.seds.erp"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "Allow SEDS ERP to photograph bills and receipts you attach to an entry.",
+          "photosPermission": false
+        }
+      ]
+    ],
+    "experiments": {
+      "typedRoutes": false
+    }
   }
 }

@@ -1,0 +1,78 @@
+import { formatPKR } from '@seds/domain';
+
+/**
+ * Branded document layout. Every customer- or party-facing document is built
+ * from the issuing company's own profile, so an MZS document can only ever
+ * carry MZS branding. Rendered to PDF by headless Chromium in the API.
+ */
+export interface Brand {
+  name: string;
+  /** data: URL (embedded so the PDF renderer needs no network access), or null. */
+  logoDataUrl: string | null;
+  address: string | null;
+  phones: string[];
+  email: string | null;
+  bankDetails: string | null;
+  documentFooter: string | null;
+}
+
+const ESCAPES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+
+export function esc(value: unknown): string {
+  return String(value ?? '').replace(/[&<>"']/g, (c) => ESCAPES[c]!);
+}
+
+/** Multi-line user text, escaped, with line breaks kept. */
+export function para(value: string | null | undefined): string {
+  return esc(value ?? '').replace(/\n/g, '<br>');
+}
+
+export const pkr = (v: string | null | undefined) => (v === null || v === undefined ? '' : esc(formatPKR(v)));
+
+export function date(iso: string | null | undefined): string {
+  if (!iso) return '';
+  const d = new Date(`${iso.slice(0, 10)}T00:00:00Z`);
+  return esc(d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' }));
+}
+
+export function area(v: string | null | undefined): string {
+  if (!v) return '';
+  const n = v.replace(/\.0+$/, '').replace(/(\.\d*?)0+$/, '$1');
+  return `${esc(n.replace(/\B(?=(\d{3})+(?!\d))/g, ','))} sq. ft.`;
+}
+
+const CSS = `
+  * { box-sizing: border-box; }
+  body { font-family: 'Helvetica Neue', Arial, sans-serif; color: #1f2933; font-size: 12px; margin: 0; }
+  .page { padding: 32px 40px; }
+  header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 3px solid #1f4e79; padding-bottom: 14px; }
+  header .brand { display: flex; gap: 14px; align-items: center; }
+  header img { max-height: 64px; max-width: 160px; }
+  header h1 { font-size: 20px; margin: 0; color: #1f4e79; }
+  header .contact { color: #52606d; font-size: 11px; line-height: 1.5; text-align: right; }
+  h2 { font-size: 15px; letter-spacing: .06em; text-transform: uppercase; margin: 22px 0 4px; color: #1f4e79; }
+  .meta { color: #52606d; margin-bottom: 14px; }
+  table { width: 100%; border-collapse: collapse; margin: 10px 0; }
+  th, td { padding: 7px 8px; border-bottom: 1px solid #d9e2ec; text-align: left; vertical-align: top; }
+  th { background: #f0f4f8; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: #334e68; }
+  td.num, th.num { text-align: right; white-space: nowrap; }
+  tr.total td { font-weight: 700; border-top: 2px solid #1f4e79; border-bottom: none; }
+  .kv td:first-child { width: 38%; color: #52606d; }
+  .note { color: #52606d; font-size: 11px; margin-top: 18px; line-height: 1.5; }
+  .stamp { display: inline-block; padding: 2px 8px; border: 2px solid #b42318; color: #b42318; font-weight: 700; text-transform: uppercase; }
+  footer { margin-top: 28px; border-top: 1px solid #d9e2ec; padding-top: 10px; color: #52606d; font-size: 10px; line-height: 1.5; }
+`;
+
+export function layout(brand: Brand, title: string, body: string, opts: { showBank?: boolean } = {}): string {
+  const contact = [brand.address, brand.phones.join(' · '), brand.email].filter(Boolean).map(esc).join('<br>');
+  return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)} · ${esc(brand.name)}</title><style>${CSS}</style></head>
+<body><div class="page">
+<header><div class="brand">${brand.logoDataUrl ? `<img src="${esc(brand.logoDataUrl)}" alt="">` : ''}<h1>${esc(brand.name)}</h1></div>
+<div class="contact">${contact}</div></header>
+<h2>${esc(title)}</h2>
+${body}
+<footer>${opts.showBank && brand.bankDetails ? `<div><strong>Bank details:</strong> ${para(brand.bankDetails)}</div>` : ''}${
+    brand.documentFooter ? `<div>${para(brand.documentFooter)}</div>` : ''
+  }</footer>
+</div></body></html>`;
+}

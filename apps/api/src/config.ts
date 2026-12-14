@@ -24,6 +24,8 @@ const Env = z.object({
   S3_ACCESS_KEY_ID: z.string().optional(),
   S3_SECRET_ACCESS_KEY: z.string().optional(),
   LOGIN_RATE_LIMIT_PER_MINUTE: z.coerce.number().default(10),
+  /** Chrome or Chromium binary used to render branded PDFs (quotations, receipts, statements). */
+  PDF_CHROMIUM_PATH: z.string().optional(),
 });
 
 export type Config = z.infer<typeof Env> & { cookieSecure: boolean; corsOrigins: string[] };

@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { companyProfile, company, membership, moduleEntitlement, role, rolePermission, appUser, type Tx } from '@seds/db';
+import { companyProfile, company, membership, moduleEntitlement, projectAssignment, role, rolePermission, appUser, type Tx } from '@seds/db';
 import type { Me } from '@seds/contracts';
 import { isModuleKey, isPermissionKey, type Grant, type ModuleKey } from '@seds/permissions';
 import { and, asc, eq } from 'drizzle-orm';
@@ -13,6 +13,7 @@ export interface MembershipAccess {
   roleName: string;
   modules: ModuleKey[];
   grants: Grant[];
+  assignedProjectIds: string[];
 }
 
 /** Reads what a user may do in a company. Used by the access guard and by GET /me. */
@@ -44,10 +45,17 @@ export class AccessLoader {
       .select({ key: rolePermission.permissionKey, projectScoped: rolePermission.projectScoped })
       .from(rolePermission)
       .where(eq(rolePermission.roleId, row.roleId));
+    const assigned = perms.some((p) => p.projectScoped)
+      ? await tx
+          .select({ id: projectAssignment.projectId })
+          .from(projectAssignment)
+          .where(and(eq(projectAssignment.companyId, companyId), eq(projectAssignment.userId, userId)))
+      : [];
     return {
       ...row,
       modules: mods.map((m) => m.key).filter(isModuleKey),
       grants: perms.filter((p) => isPermissionKey(p.key)).map((p) => ({ key: p.key as Grant['key'], projectScoped: p.projectScoped })),
+      assignedProjectIds: assigned.map((a) => a.id),
     };
   }
 
@@ -122,6 +130,7 @@ export class AccessLoader {
         email: companyProfile.email,
         bankDetails: companyProfile.bankDetails,
         documentFooter: companyProfile.documentFooter,
+        quotationTerms: companyProfile.quotationTerms,
       })
       .from(company)
       .leftJoin(companyProfile, eq(companyProfile.companyId, company.id))

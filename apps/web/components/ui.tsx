@@ -96,3 +96,34 @@ export function Badge({ children, tone = 'slate' }: { children: ReactNode; tone?
 export function Spinner() {
   return <div className="p-8 text-center text-sm text-slate-500">Loading…</div>;
 }
+
+export function Table({ head, children, empty }: { head: ReactNode[]; children: ReactNode; empty?: string }) {
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full text-left text-sm">
+        <thead>
+          <tr className="border-b border-slate-200 text-xs uppercase tracking-wide text-slate-500">
+            {head.map((h, i) => (
+              <th key={i} className="px-2 py-2 font-medium">
+                {h}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-slate-100">{children}</tbody>
+      </table>
+      {empty && <p className="px-2 py-6 text-center text-sm text-slate-500">{empty}</p>}
+    </div>
+  );
+}
+
+export function Stat({ label, value, tone }: { label: string; value: ReactNode; tone?: 'green' | 'red' | 'amber' }) {
+  return (
+    <div className="rounded-md border border-slate-200 bg-white px-4 py-3">
+      <div className="text-xs uppercase tracking-wide text-slate-500">{label}</div>
+      <div className={cx('mt-1 text-lg font-semibold', tone === 'green' && 'text-green-700', tone === 'red' && 'text-red-700', tone === 'amber' && 'text-amber-700')}>
+        {value}
+      </div>
+    </div>
+  );
+}

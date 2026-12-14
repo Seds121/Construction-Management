@@ -8,7 +8,7 @@ import { api, errorMessage, fieldErrors } from '@/lib/api';
 export default function ProfilePage() {
   const qc = useQueryClient();
   const { data: profile, isLoading } = useQuery({ queryKey: ['profile'], queryFn: api.company.profile });
-  const [form, setForm] = useState({ address: '', phones: '', email: '', bankDetails: '', documentFooter: '' });
+  const [form, setForm] = useState({ address: '', phones: '', email: '', bankDetails: '', documentFooter: '', quotationTerms: '' });
   const [saved, setSaved] = useState(false);
 
   useEffect(() => {
@@ -19,6 +19,7 @@ export default function ProfilePage() {
         email: profile.email ?? '',
         bankDetails: profile.bankDetails ?? '',
         documentFooter: profile.documentFooter ?? '',
+        quotationTerms: profile.quotationTerms ?? '',
       });
     }
   }, [profile]);
@@ -36,6 +37,7 @@ export default function ProfilePage() {
         email: form.email || null,
         bankDetails: form.bankDetails || null,
         documentFooter: form.documentFooter || null,
+        quotationTerms: form.quotationTerms || null,
       }),
     onSuccess: (p) => {
       refresh(p);
@@ -90,6 +92,9 @@ export default function ProfilePage() {
             </Field>
             <Field label="Document footer (optional)" error={errs.documentFooter}>
               <Textarea rows={2} value={form.documentFooter} onChange={(e) => setForm({ ...form, documentFooter: e.target.value })} />
+            </Field>
+            <Field label="Standard quotation terms (optional)" hint="Printed on new quotations; staff can change them per quotation." error={errs.quotationTerms}>
+              <Textarea rows={4} value={form.quotationTerms} onChange={(e) => setForm({ ...form, quotationTerms: e.target.value })} />
             </Field>
             <p className="text-xs text-slate-500">The registered company name is changed by SEDS.</p>
             <Button type="submit" disabled={save.isPending}>

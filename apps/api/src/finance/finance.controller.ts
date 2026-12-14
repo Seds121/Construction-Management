@@ -4,25 +4,17 @@ import { moneyAccount, type Tx } from '@seds/db';
 import { and, eq, sql } from 'drizzle-orm';
 import type { Response } from 'express';
 import { Tenant, TenantCtx, type TenantContext } from '../common/access';
-import { AppError, conflict, notFound, parse } from '../common/errors';
+import { conflict, notFound, parse } from '../common/errors';
 import { TenantDb } from '../db/db.module';
 import { PostingService } from './posting.service';
+import { ON_REVERSE, requireKey, runReverseHook } from './reverse-hooks';
 
-function requireKey(key: string | undefined): string {
-  if (!key || key.length < 8 || key.length > 100) {
-    throw new AppError(400, 'validation_failed', 'Missing Idempotency-Key header');
-  }
-  return key;
-}
 
-/** Reversal side effects on business records, keyed by the entry's source type. */
-const ON_REVERSE: Record<string, (tx: Tx, entryId: string) => Promise<void>> = {
-  opening_balance: async (tx, entryId) => {
-    await tx
-      .update(moneyAccount)
-      .set({ openingBalance: '0', openingDate: null, openingEntryId: null })
-      .where(eq(moneyAccount.openingEntryId, entryId));
-  },
+ON_REVERSE.opening_balance = async (tx, entryId) => {
+  await tx
+    .update(moneyAccount)
+    .set({ openingBalance: '0', openingDate: null, openingEntryId: null })
+    .where(eq(moneyAccount.openingEntryId, entryId));
 };
 
 @Controller()
@@ -113,7 +105,7 @@ export class FinanceController {
     const { entryId, replay } = await this.posting.once(t, requireKey(key), async (tx) => {
       const original = await this.posting.load(tx, id);
       const reversal = await this.posting.reverse(tx, t, id, reason, requireKey(key));
-      await ON_REVERSE[original.sourceType]?.(tx, id);
+      await runReverseHook(tx, original.sourceType, id, reversal, { t, posting: this.posting, key: requireKey(key) });
       return reversal;
     });
     res.status(replay ? 200 : 201);

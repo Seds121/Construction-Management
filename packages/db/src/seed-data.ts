@@ -35,7 +35,67 @@ export const DOCUMENT_SEQUENCES = [
   { docType: 'supplier_payment', prefix: 'SPV', padding: 4 },
   { docType: 'transfer', prefix: 'TRF', padding: 4 },
   { docType: 'expense', prefix: 'EXP', padding: 4 },
+  { docType: 'employee', prefix: 'EMP', padding: 3 },
+  { docType: 'salary_payment', prefix: 'SAL', padding: 4 },
+  { docType: 'owner_transaction', prefix: 'OWN', padding: 4 },
   { docType: 'journal', prefix: 'JE', padding: 5 },
 ] as const;
 
 export type DocType = (typeof DOCUMENT_SEQUENCES)[number]['docType'];
+
+/** Default project stages from the requirements; each company can rename, reorder or add. */
+export const DEFAULT_STAGES = [
+  'Excavation',
+  'Compaction',
+  'Foundation',
+  'DPC',
+  'Ground-floor structure',
+  'Ground-floor roof',
+  'First-floor structure',
+  'First-floor roof',
+  'Brickwork',
+  'Plaster',
+  'Finishing',
+  'Completed',
+].map((name, i) => ({ name, sequence: (i + 1) * 10 }));
+
+/** Trades from the requirements (07A) with their usual units; customizable per company. */
+export const DEFAULT_TRADES = [
+  { name: 'Steel fixing', defaultUnit: 'tonne' },
+  { name: 'Shuttering', defaultUnit: 'sq_ft' },
+  { name: 'Brickwork / Chunai', defaultUnit: 'sq_ft' },
+  { name: 'Machinery', defaultUnit: 'fixed' },
+  { name: 'Excavation / compaction', defaultUnit: 'fixed' },
+  { name: 'Concrete / mixer', defaultUnit: 'cu_ft' },
+  { name: 'Plaster', defaultUnit: 'sq_ft' },
+  { name: 'Electrical / plumbing', defaultUnit: 'fixed' },
+  { name: 'Water boring', defaultUnit: 'running_ft' },
+  { name: 'General labour', defaultUnit: 'day' },
+];
+
+/** Materials from the requirements (08A) with suggested units. */
+export const DEFAULT_MATERIALS = [
+  { name: 'Cement', defaultUnit: 'bag' },
+  { name: 'Steel / Saria', defaultUnit: 'tonne' },
+  { name: 'Sand / Rait', defaultUnit: 'cu_ft' },
+  { name: 'Crush / Bajri', defaultUnit: 'cu_ft' },
+  { name: 'Bricks / blocks', defaultUnit: 'qty' },
+  { name: 'Binding wire', defaultUnit: 'kg' },
+  { name: 'Electrical items', defaultUnit: 'qty' },
+  { name: 'Plumbing items', defaultUnit: 'qty' },
+  { name: 'Tiles / marble', defaultUnit: 'sq_ft' },
+];
+
+/** Expense categories from the requirements (10A); salaries have their own records. */
+export const DEFAULT_EXPENSE_CATEGORIES = [
+  'Office rent',
+  'Utilities',
+  'Communication',
+  'Fuel / transport',
+  'Office / marketing',
+  'Daily expenses',
+  'Miscellaneous',
+].map((name) => ({ name }));
+
+/** Seed rows for seed_company_catalog(company, kind, rows); later phases add kinds. */
+export const COMPANY_CATALOGS = { stages: DEFAULT_STAGES, trades: DEFAULT_TRADES, materials: DEFAULT_MATERIALS, expense_categories: DEFAULT_EXPENSE_CATEGORIES } as const;

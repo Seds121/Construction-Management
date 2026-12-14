@@ -1,0 +1,9 @@
+# HTTPS in front of the web app. The web app proxies /api/v1 to the API, so one hostname serves both.
+{$SITE_ADDRESS} {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		-Server
+	}
+	reverse_proxy web:3000
+}

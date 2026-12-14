@@ -52,6 +52,22 @@ export class StorageService {
     await writeFile(`${file}.type`, contentType);
   }
 
+  /** Reads a stored object (used to embed logos in generated documents). */
+  async get(key: string): Promise<{ body: Buffer; contentType: string } | null> {
+    try {
+      if (this.s3) {
+        const out = await this.s3.send(new GetObjectCommand({ Bucket: this.config.S3_BUCKET, Key: key }));
+        const bytes = await out.Body?.transformToByteArray();
+        return bytes ? { body: Buffer.from(bytes), contentType: out.ContentType ?? 'application/octet-stream' } : null;
+      }
+      const file = this.localPath(key);
+      const [body, contentType] = await Promise.all([readFile(file), readFile(`${file}.type`, 'utf8')]);
+      return { body, contentType };
+    } catch {
+      return null;
+    }
+  }
+
   /** A URL that expires. Local URLs are relative to the API origin. */
   async signedUrl(key: string, ttlSeconds = 300): Promise<string> {
     if (this.s3) {
