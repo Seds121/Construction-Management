@@ -5,7 +5,10 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useParams } from 'next/navigation';
 import { type FormEvent, useEffect, useState } from 'react';
 import { ModulePicker } from '@/components/module-picker';
-import { Alert, Badge, Button, Card, Field, Input, PageHeader, Spinner } from '@/components/ui';
+import { ArrowLeft } from 'lucide-react';
+import Link from 'next/link';
+import { ActivityRow, CompanyLogo, LicenceBadge } from '@/components/platform';
+import { Alert, Badge, Button, Card, Field, Input, Spinner } from '@/components/ui';
 import { api, errorMessage, fieldErrors } from '@/lib/api';
 
 export default function CompanyDetailPage() {
@@ -15,7 +18,7 @@ export default function CompanyDetailPage() {
   const { data: c, isLoading } = useQuery({ queryKey: key, queryFn: () => api.platform.getCompany(id) });
   const set = (next: PlatformCompany) => {
     qc.setQueryData(key, next);
-    void qc.invalidateQueries({ queryKey: ['platform', 'companies'] });
+    void qc.invalidateQueries({ queryKey: ['platform'] });
   };
 
   const [modules, setModules] = useState<ModuleKey[]>([]);
@@ -44,19 +47,33 @@ export default function CompanyDetailPage() {
 
   return (
     <>
-      <PageHeader
-        title={c.name}
-        subtitle={`${c.code} · created ${c.createdAt.slice(0, 10)}`}
-        actions={
-          c.status === 'active' ? (
-            <Button variant="danger" onClick={() => confirm(`Suspend ${c.name}? Its users are signed out; records are kept.`) && status.mutate('suspended')}>
-              Suspend
-            </Button>
-          ) : (
-            <Button onClick={() => status.mutate('active')}>Reactivate</Button>
-          )
-        }
-      />
+      <Link href="/platform/companies" className="mb-4 inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-800">
+        <ArrowLeft className="size-4" aria-hidden /> All companies
+      </Link>
+      <section className="mb-6 flex flex-col gap-4 rounded-3xl border border-slate-200 bg-surface p-5 shadow-card sm:flex-row sm:items-center md:p-6">
+        <CompanyLogo name={c.name} logoUrl={c.logoUrl} size="lg" />
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="font-display text-2xl font-extrabold tracking-tight">{c.name}</h1>
+            <LicenceBadge c={c} />
+          </div>
+          <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-sm text-slate-500">
+            <span className="font-mono">{c.code}</span>
+            <span>Created {new Date(c.createdAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}</span>
+            <span>{c.modules.length} modules</span>
+            <span>
+              {c.admins.length} administrator{c.admins.length === 1 ? '' : 's'}
+            </span>
+          </div>
+        </div>
+        {c.status === 'active' ? (
+          <Button variant="danger" onClick={() => confirm(`Suspend ${c.name}? Its users are signed out; records are kept.`) && status.mutate('suspended')}>
+            Suspend
+          </Button>
+        ) : (
+          <Button onClick={() => status.mutate('active')}>Reactivate</Button>
+        )}
+      </section>
       {c.status === 'suspended' && (
         <div className="mb-4">
           <Alert>This company is suspended. Its users cannot sign in; all records are kept.</Alert>
@@ -115,6 +132,7 @@ export default function CompanyDetailPage() {
           </Button>
         </Card>
         <AdminsCard company={c} onChange={set} />
+        <CompanyActivity companyId={c.id} />
       </div>
     </>
   );
@@ -191,6 +209,32 @@ function AdminsCard({ company, onChange }: { company: PlatformCompany; onChange:
           Add administrator
         </Button>
       </form>
+    </Card>
+  );
+}
+
+function CompanyActivity({ companyId }: { companyId: string }) {
+  const q = useQuery({ queryKey: ['platform', 'activity', companyId, 'card'], queryFn: () => api.platform.activity({ companyId, limit: 10 }) });
+  const items = q.data?.items ?? [];
+  return (
+    <Card
+      title="Console activity"
+      className="lg:col-span-3"
+      actions={
+        <Link href="/platform/activity" className="text-sm font-semibold text-brand-700 hover:underline">
+          Full log
+        </Link>
+      }
+    >
+      {items.length ? (
+        <ul>
+          {items.map((e, i) => (
+            <ActivityRow key={e.id} e={e} last={i === items.length - 1} />
+          ))}
+        </ul>
+      ) : (
+        <p className="text-sm text-slate-500">{q.isLoading ? 'Loading…' : 'No console activity for this company yet.'}</p>
+      )}
     </Card>
   );
 }

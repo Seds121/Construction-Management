@@ -13,6 +13,8 @@ import { DbModule } from './db/db.module';
 import { FinanceController } from './finance/finance.controller';
 import { PostingService } from './finance/posting.service';
 import { PlatformController } from './platform/platform.controller';
+import { PlatformInsightsController } from './platform/platform-insights.controller';
+import { PlatformInsightsService } from './platform/platform-insights.service';
 import { PlatformService } from './platform/platform.service';
 import { RolesController } from './roles/roles.controller';
 import { FilesController } from './storage/files.controller';
@@ -55,6 +57,7 @@ export class AppModule {
       controllers: [
         AuthController,
         PlatformController,
+        PlatformInsightsController,
         CompanyController,
         UsersController,
         RolesController,
@@ -84,6 +87,7 @@ export class AppModule {
         AuthService,
         StorageService,
         PlatformService,
+        PlatformInsightsService,
         PostingService,
         DocumentsService,
         QuoteSetupService,
