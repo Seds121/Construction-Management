@@ -70,6 +70,7 @@ export const PERMISSIONS = [
   def('supplier_payment.create', 'Enter supplier payments', 'purchasing', true),
   def('transfer.create', 'Enter material transfers', 'transfers', true),
   def('expense.create', 'Enter company expenses', 'expenses'),
+  def('salary.manage', 'Manage employees and salary records', 'expenses'),
   def('entry.reverse', 'Correct posted transactions', 'core'),
   def('ledger.read', 'View accounts and ledger', 'finance'),
   def('account.manage', 'Set up company accounts and opening balance', 'finance'),
@@ -131,6 +132,7 @@ export const DEFAULT_ROLES: Record<
       'supplier_payment.create': 'all',
       'transfer.create': 'all',
       'expense.create': 'all',
+      'salary.manage': 'all',
       'entry.reverse': 'all',
       'ledger.read': 'all',
       'account.manage': 'all',
@@ -208,6 +210,7 @@ export const ENTRY_FORMS = [
   { key: 'supplier_payment', label: 'Supplier payment', permission: 'supplier_payment.create', phase: 3 },
   { key: 'transfer', label: 'Material transfer', permission: 'transfer.create', phase: 3 },
   { key: 'expense', label: 'Company expense', permission: 'expense.create', phase: 4 },
+  { key: 'salary_payment', label: 'Salary payment', permission: 'salary.manage', phase: 4 },
 ] as const satisfies readonly { key: string; label: string; permission: PermissionKey; phase: number }[];
 
 export function allowedEntryForms(access: Access) {

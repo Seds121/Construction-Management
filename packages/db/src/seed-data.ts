@@ -35,6 +35,9 @@ export const DOCUMENT_SEQUENCES = [
   { docType: 'supplier_payment', prefix: 'SPV', padding: 4 },
   { docType: 'transfer', prefix: 'TRF', padding: 4 },
   { docType: 'expense', prefix: 'EXP', padding: 4 },
+  { docType: 'employee', prefix: 'EMP', padding: 3 },
+  { docType: 'salary_payment', prefix: 'SAL', padding: 4 },
+  { docType: 'owner_transaction', prefix: 'OWN', padding: 4 },
   { docType: 'journal', prefix: 'JE', padding: 5 },
 ] as const;
 
@@ -83,5 +86,16 @@ export const DEFAULT_MATERIALS = [
   { name: 'Tiles / marble', defaultUnit: 'sq_ft' },
 ];
 
+/** Expense categories from the requirements (10A); salaries have their own records. */
+export const DEFAULT_EXPENSE_CATEGORIES = [
+  'Office rent',
+  'Utilities',
+  'Communication',
+  'Fuel / transport',
+  'Office / marketing',
+  'Daily expenses',
+  'Miscellaneous',
+].map((name) => ({ name }));
+
 /** Seed rows for seed_company_catalog(company, kind, rows); later phases add kinds. */
-export const COMPANY_CATALOGS = { stages: DEFAULT_STAGES, trades: DEFAULT_TRADES, materials: DEFAULT_MATERIALS } as const;
+export const COMPANY_CATALOGS = { stages: DEFAULT_STAGES, trades: DEFAULT_TRADES, materials: DEFAULT_MATERIALS, expense_categories: DEFAULT_EXPENSE_CATEGORIES } as const;

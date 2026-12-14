@@ -1,7 +1,7 @@
 import { Inject, Injectable, Logger, type OnApplicationShutdown } from '@nestjs/common';
-import type { CustomerStatement, Quotation, Receipt, SupplierPayment, SupplierStatement, TeamPayment } from '@seds/contracts';
+import type { CustomerStatement, Expense, Quotation, Receipt, Report, SalaryPayment, SupplierPayment, SupplierStatement, TeamPayment } from '@seds/contracts';
 import { company, companyProfile, type Tx } from '@seds/db';
-import { type Brand, quotationHtml, receiptHtml, statementHtml, supplierPaymentHtml, supplierStatementHtml, teamPaymentHtml } from '@seds/documents';
+import { type Brand, expenseHtml, quotationHtml, reportHtml, salaryPaymentHtml, receiptHtml, statementHtml, supplierPaymentHtml, supplierStatementHtml, teamPaymentHtml } from '@seds/documents';
 import { eq } from 'drizzle-orm';
 import type { Response } from 'express';
 import { type Browser, chromium } from 'playwright-core';
@@ -54,6 +54,9 @@ export class DocumentsService implements OnApplicationShutdown {
   teamPayment = (brand: Brand, p: TeamPayment) => teamPaymentHtml(brand, p);
   supplierPayment = (brand: Brand, p: SupplierPayment) => supplierPaymentHtml(brand, p);
   supplierStatement = (brand: Brand, s: SupplierStatement) => supplierStatementHtml(brand, s);
+  expense = (brand: Brand, e: Expense) => expenseHtml(brand, e);
+  salaryPayment = (brand: Brand, p: SalaryPayment) => salaryPaymentHtml(brand, p);
+  report = (brand: Brand, r: Report) => reportHtml(brand, r);
 
   private launch(): Promise<Browser> {
     this.browser ??= chromium

@@ -50,6 +50,20 @@
       "when": 1797232198760,
       "tag": "0006_phase3_security",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797233977929,
+      "tag": "0007_phase4_expenses_salaries",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797233978770,
+      "tag": "0008_phase4_security",
+      "breakpoints": true
     }
   ]
 }

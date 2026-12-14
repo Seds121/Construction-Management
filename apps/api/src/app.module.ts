@@ -31,6 +31,11 @@ import { SuppliersController } from './purchasing/suppliers.controller';
 import { PurchasesController } from './purchasing/purchases.controller';
 import { SupplierPaymentsController } from './purchasing/supplier-payments.controller';
 import { TransfersController } from './purchasing/transfers.controller';
+import { ExpensesController } from './expenses/expenses.controller';
+import { SalariesController } from './expenses/salaries.controller';
+import { OwnerController } from './finance/owner.controller';
+import { ReportsController } from './reports/reports.controller';
+import { ReportsService } from './reports/reports.service';
 
 @Module({})
 export class AppModule {
@@ -63,6 +68,10 @@ export class AppModule {
         PurchasesController,
         SupplierPaymentsController,
         TransfersController,
+        ExpensesController,
+        SalariesController,
+        OwnerController,
+        ReportsController,
       ],
       providers: [
         TokensService,
@@ -74,6 +83,7 @@ export class AppModule {
         PostingService,
         DocumentsService,
         ProjectsService,
+        ReportsService,
         { provide: APP_GUARD, useClass: AccessGuard },
         { provide: APP_FILTER, useClass: ErrorFilter },
       ],

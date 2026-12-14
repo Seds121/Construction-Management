@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import type { ContractView, PaymentStageInput, ProjectFinancials } from '@seds/contracts';
-import { clientReceipt, journalLine, ledgerAccount, moneyAccount, paymentStage, project, projectBudgetLine, receiptAllocation, type Tx } from '@seds/db';
+import { clientReceipt, journalEntry, journalLine, ledgerAccount, moneyAccount, paymentStage, project, projectBudgetLine, receiptAllocation, type Tx } from '@seds/db';
 import { Decimal, money, stageAmountsFromPercent, sumMoney } from '@seds/domain';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import { conflict } from '../common/errors';
@@ -13,14 +13,21 @@ export async function projectLedger(tx: Tx, companyId: string, projectId: string
       isMoney: sql<boolean>`${ledgerAccount.id} in (select ma.ledger_account_id from money_account ma where ma.company_id = ${companyId})`,
       debit: sql<string>`coalesce(sum(${journalLine.debit}), 0)::text`,
       credit: sql<string>`coalesce(sum(${journalLine.credit}), 0)::text`,
+      sourceType: journalEntry.sourceType,
     })
     .from(journalLine)
     .innerJoin(ledgerAccount, eq(ledgerAccount.id, journalLine.ledgerAccountId))
+    .innerJoin(journalEntry, eq(journalEntry.id, journalLine.entryId))
     .where(and(eq(journalLine.companyId, companyId), eq(journalLine.projectId, projectId)))
-    .groupBy(ledgerAccount.id, ledgerAccount.systemKey);
+    .groupBy(ledgerAccount.id, ledgerAccount.systemKey, journalEntry.sourceType);
   const net = (key: string, side: 'debit' | 'credit') =>
     sumMoney(rows.filter((r) => r.systemKey === key).map((r) => (side === 'debit' ? new Decimal(r.debit).minus(r.credit) : new Decimal(r.credit).minus(r.debit))));
   const cash = sumMoney(rows.filter((r) => r.isMoney).map((r) => new Decimal(r.debit).minus(r.credit)));
+  // Money paid out, by the form that paid it. A supplier advance applied to this project counts as paid here.
+  const paidOut = (types: string[]) => sumMoney(rows.filter((r) => r.isMoney && types.includes(r.sourceType)).map((r) => new Decimal(r.credit).minus(r.debit)));
+  const advanceApplied = sumMoney(
+    rows.filter((r) => r.sourceType === 'supplier_advance_applied' && r.systemKey === 'supplier_payable').map((r) => new Decimal(r.debit).minus(r.credit)),
+  );
   return {
     receipts: net('customer_deposits', 'credit'),
     material: net('project_material_cost', 'debit'),
@@ -29,6 +36,9 @@ export async function projectLedger(tx: Tx, companyId: string, projectId: string
     supplierPayable: net('supplier_payable', 'credit'),
     teamPayable: net('team_payable', 'credit'),
     cash,
+    materialPaid: paidOut(['purchase', 'supplier_payment']).plus(advanceApplied),
+    teamPaid: paidOut(['team_payment']),
+    otherPaid: paidOut(['expense']),
   };
 }
 
@@ -51,6 +61,10 @@ export class ProjectsService {
       supplierPayable: l.supplierPayable.toFixed(2),
       teamPayable: l.teamPayable.toFixed(2),
       netCashFlow: l.cash.toFixed(2),
+      materialPaid: l.materialPaid.toFixed(2),
+      teamPaid: l.teamPaid.toFixed(2),
+      otherPaid: l.otherPaid.toFixed(2),
+      totalPaidOut: l.materialPaid.plus(l.teamPaid).plus(l.otherPaid).toFixed(2),
       budget: budget.map((b) => ({ category: b.category, amount: b.amount, actual: actual[b.category].toFixed(2) })),
     };
   }

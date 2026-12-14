@@ -279,12 +279,12 @@ export const journalLine = pgTable(
       .references(() => ledgerAccount.id),
     debit: money('debit').notNull().default('0'),
     credit: money('credit').notNull().default('0'),
-    // Dimensions. The employee foreign key arrives with its table in phase 4.
+    // Dimensions.
     projectId: uuid('project_id').references(() => project.id),
     customerId: uuid('customer_id').references(() => customer.id),
     supplierId: uuid('supplier_id').references(() => supplier.id),
     teamId: uuid('team_id').references(() => team.id),
-    employeeId: uuid('employee_id'),
+    employeeId: uuid('employee_id').references(() => employee.id),
   },
   (t) => [
     check(
@@ -1015,5 +1015,204 @@ export const materialTransfer = pgTable(
     index('material_transfer_line_idx').on(t.purchaseLineId),
     check('material_transfer_projects_ck', sql`${t.fromProjectId} <> ${t.toProjectId}`),
     check('material_transfer_ck', sql`${t.qty} > 0 and ${t.value} > 0`),
+  ],
+);
+
+// ---------------------------------------------------------------------------
+// 10A Company expenses
+
+export const expenseCategory = pgTable(
+  'expense_category',
+  {
+    id: id(),
+    companyId: companyId(),
+    name: text('name').notNull(),
+    status: text('status', { enum: ['active', 'archived'] }).notNull().default('active'),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex('expense_category_company_name_uq').on(t.companyId, t.name)],
+);
+
+export const expense = pgTable(
+  'expense',
+  {
+    id: id(),
+    companyId: companyId(),
+    number: text('number').notNull(),
+    categoryId: uuid('category_id')
+      .notNull()
+      .references(() => expenseCategory.id),
+    date: date('date').notNull(),
+    amount: money('amount').notNull(),
+    method: text('method', { enum: ['cash', 'transfer', 'cheque'] }).notNull(),
+    reference: text('reference'),
+    description: text('description').notNull(),
+    /** company = overhead; project = a direct cost of one project (never both). */
+    allocation: text('allocation', { enum: ['company', 'project'] }).notNull(),
+    projectId: uuid('project_id').references(() => project.id),
+    moneyAccountId: uuid('money_account_id')
+      .notNull()
+      .references(() => moneyAccount.id),
+    attachmentId: uuid('attachment_id').references(() => attachment.id),
+    journalEntryId: uuid('journal_entry_id')
+      .notNull()
+      .references(() => journalEntry.id),
+    status: postingStatus(),
+    reversalEntryId: uuid('reversal_entry_id').references(() => journalEntry.id),
+    idempotencyKey: text('idempotency_key').notNull(),
+    enteredBy: uuid('entered_by').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex('expense_company_number_uq').on(t.companyId, t.number),
+    uniqueIndex('expense_company_idem_uq').on(t.companyId, t.idempotencyKey),
+    uniqueIndex('expense_entry_uq').on(t.journalEntryId),
+    index('expense_company_date_idx').on(t.companyId, t.date),
+    check('expense_amount_ck', sql`${t.amount} > 0`),
+    check('expense_allocation_ck', sql`(${t.allocation} = 'project') = (${t.projectId} is not null)`),
+  ],
+);
+
+// ---------------------------------------------------------------------------
+// 10B Employees and salary records
+
+export const employee = pgTable(
+  'employee',
+  {
+    id: id(),
+    companyId: companyId(),
+    code: text('code').notNull(),
+    name: text('name').notNull(),
+    designation: text('designation'),
+    phone: text('phone'),
+    joiningDate: date('joining_date'),
+    status: text('status', { enum: ['active', 'inactive'] }).notNull().default('active'),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex('employee_company_code_uq').on(t.companyId, t.code)],
+);
+
+/** Fixed monthly salary from an effective month (the first day of that month). */
+export const employeeSalary = pgTable(
+  'employee_salary',
+  {
+    id: id(),
+    companyId: companyId(),
+    employeeId: uuid('employee_id')
+      .notNull()
+      .references(() => employee.id),
+    effectiveMonth: date('effective_month').notNull(),
+    amount: money('amount').notNull(),
+    createdBy: uuid('created_by').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex('employee_salary_month_uq').on(t.employeeId, t.effectiveMonth),
+    check('employee_salary_amount_ck', sql`${t.amount} > 0`),
+    check('employee_salary_month_ck', sql`extract(day from ${t.effectiveMonth}) = 1`),
+  ],
+);
+
+/** One salary obligation per employee per month: Dr salary expense / Cr salaries payable. */
+export const salaryObligation = pgTable(
+  'salary_obligation',
+  {
+    id: id(),
+    companyId: companyId(),
+    employeeId: uuid('employee_id')
+      .notNull()
+      .references(() => employee.id),
+    month: date('month').notNull(),
+    amount: money('amount').notNull(),
+    journalEntryId: uuid('journal_entry_id')
+      .notNull()
+      .references(() => journalEntry.id),
+    status: postingStatus(),
+    reversalEntryId: uuid('reversal_entry_id').references(() => journalEntry.id),
+    idempotencyKey: text('idempotency_key').notNull(),
+    enteredBy: uuid('entered_by').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex('salary_obligation_posted_uq').on(t.employeeId, t.month).where(sql`status = 'posted'`),
+    uniqueIndex('salary_obligation_company_idem_uq').on(t.companyId, t.idempotencyKey),
+    uniqueIndex('salary_obligation_entry_uq').on(t.journalEntryId),
+    index('salary_obligation_month_idx').on(t.companyId, t.month),
+    check('salary_obligation_amount_ck', sql`${t.amount} > 0`),
+    check('salary_obligation_month_ck', sql`extract(day from ${t.month}) = 1`),
+  ],
+);
+
+/** Salary paid against an obligation: Dr salaries payable / Cr company account. Never a second expense. */
+export const salaryPayment = pgTable(
+  'salary_payment',
+  {
+    id: id(),
+    companyId: companyId(),
+    number: text('number').notNull(),
+    employeeId: uuid('employee_id')
+      .notNull()
+      .references(() => employee.id),
+    obligationId: uuid('obligation_id')
+      .notNull()
+      .references(() => salaryObligation.id),
+    date: date('date').notNull(),
+    amount: money('amount').notNull(),
+    method: text('method', { enum: ['cash', 'transfer', 'cheque'] }).notNull(),
+    reference: text('reference'),
+    moneyAccountId: uuid('money_account_id')
+      .notNull()
+      .references(() => moneyAccount.id),
+    journalEntryId: uuid('journal_entry_id')
+      .notNull()
+      .references(() => journalEntry.id),
+    status: postingStatus(),
+    reversalEntryId: uuid('reversal_entry_id').references(() => journalEntry.id),
+    idempotencyKey: text('idempotency_key').notNull(),
+    enteredBy: uuid('entered_by').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex('salary_payment_company_number_uq').on(t.companyId, t.number),
+    uniqueIndex('salary_payment_company_idem_uq').on(t.companyId, t.idempotencyKey),
+    uniqueIndex('salary_payment_entry_uq').on(t.journalEntryId),
+    index('salary_payment_obligation_idx').on(t.obligationId),
+    check('salary_payment_amount_ck', sql`${t.amount} > 0`),
+  ],
+);
+
+// ---------------------------------------------------------------------------
+// 11A Owner funding and withdrawals (not sales income)
+
+export const ownerTransaction = pgTable(
+  'owner_transaction',
+  {
+    id: id(),
+    companyId: companyId(),
+    number: text('number').notNull(),
+    kind: text('kind', { enum: ['deposit', 'withdrawal'] }).notNull(),
+    date: date('date').notNull(),
+    amount: money('amount').notNull(),
+    method: text('method', { enum: ['cash', 'transfer', 'cheque'] }).notNull(),
+    reference: text('reference'),
+    description: text('description'),
+    moneyAccountId: uuid('money_account_id')
+      .notNull()
+      .references(() => moneyAccount.id),
+    journalEntryId: uuid('journal_entry_id')
+      .notNull()
+      .references(() => journalEntry.id),
+    status: postingStatus(),
+    reversalEntryId: uuid('reversal_entry_id').references(() => journalEntry.id),
+    idempotencyKey: text('idempotency_key').notNull(),
+    enteredBy: uuid('entered_by').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex('owner_transaction_company_number_uq').on(t.companyId, t.number),
+    uniqueIndex('owner_transaction_company_idem_uq').on(t.companyId, t.idempotencyKey),
+    uniqueIndex('owner_transaction_entry_uq').on(t.journalEntryId),
+    check('owner_transaction_amount_ck', sql`${t.amount} > 0`),
   ],
 );

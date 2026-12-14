@@ -572,6 +572,11 @@ export const ProjectFinancials = z.object({
   teamPayable: z.string(),
   /** Receipts less payments recorded against this project. */
   netCashFlow: z.string(),
+  /** Money paid out for this project (12B): payments, not incurred cost. */
+  materialPaid: z.string(),
+  teamPaid: z.string(),
+  otherPaid: z.string(),
+  totalPaidOut: z.string(),
   budget: z.array(z.object({ category: BudgetCategory, amount: z.string(), actual: z.string() })),
 });
 export type ProjectFinancials = z.infer<typeof ProjectFinancials>;
@@ -1066,3 +1071,264 @@ export type SupplierStatement = z.infer<typeof SupplierStatement>;
 
 export const MaterialPrice = z.object({ date: z.string(), supplier: Minimal, project: ProjectRef, purchaseId: Id, purchaseNumber: z.string(), unit: Unit, qty: z.string(), unitRate: z.string() });
 export type MaterialPrice = z.infer<typeof MaterialPrice>;
+
+// ---------------------------------------------------------------------------
+// Phase 4: company expenses (10A), salaries (10B), owner transactions (11A),
+// reports (11B) and dashboards (12A/12B)
+
+export const ExpenseCategory = z.object({ id: Id, name: z.string(), status: RecordStatus });
+export type ExpenseCategory = z.infer<typeof ExpenseCategory>;
+export const ExpenseCategoryInput = z.object({ name: Text(80), status: RecordStatus.optional() });
+export type ExpenseCategoryInput = z.infer<typeof ExpenseCategoryInput>;
+
+export const ExpenseAllocation = z.enum(['company', 'project']);
+export type ExpenseAllocation = z.infer<typeof ExpenseAllocation>;
+
+export const ExpenseInput = z
+  .object({
+    categoryId: Id,
+    date: IsoDate,
+    amount: PositiveMoney,
+    method: PaymentMethod,
+    reference: OptText(100),
+    description: Text(300),
+    allocation: ExpenseAllocation,
+    projectId: Id.nullable().optional(),
+    moneyAccountId: Id.optional(),
+    attachmentId: Id.nullable().optional(),
+  })
+  .refine((v) => (v.allocation === 'project') === !!v.projectId, {
+    path: ['projectId'],
+    message: 'Choose the project for a project expense (and none for company overhead)',
+  });
+export type ExpenseInput = z.infer<typeof ExpenseInput>;
+
+export const Expense = z.object({
+  id: Id,
+  number: z.string(),
+  category: z.object({ id: Id, name: z.string() }),
+  date: z.string(),
+  amount: z.string(),
+  method: PaymentMethod,
+  reference: z.string().nullable(),
+  description: z.string(),
+  allocation: ExpenseAllocation,
+  project: ProjectRef.nullable(),
+  moneyAccount: z.object({ id: Id, name: z.string() }),
+  attachment: Attachment.nullable(),
+  status: PostingStatus,
+  journalEntryId: Id,
+  reversalEntryId: Id.nullable(),
+  enteredBy: UserRef,
+  createdAt: z.string(),
+});
+export type Expense = z.infer<typeof Expense>;
+
+export const ExpenseListQuery = ListQuery.extend({
+  categoryId: Id.optional(),
+  projectId: Id.optional(),
+  allocation: ExpenseAllocation.optional(),
+  method: PaymentMethod.optional(),
+  from: IsoDate.optional(),
+  to: IsoDate.optional(),
+});
+export type ExpenseListQuery = z.infer<typeof ExpenseListQuery>;
+
+/** First day of a month, YYYY-MM-01. */
+export const Month = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])-01$/, 'Use the first day of the month (YYYY-MM-01)');
+
+export const EmployeeStatus = z.enum(['active', 'inactive']);
+export const EmployeeInput = z.object({
+  name: Text(120),
+  designation: OptText(80),
+  phone: Phone.nullable().optional(),
+  joiningDate: IsoDate.nullable().optional(),
+  monthlySalary: PositiveMoney,
+  /** Month the salary applies from; defaults to the joining month or this month. */
+  effectiveMonth: Month.optional(),
+});
+export type EmployeeInput = z.infer<typeof EmployeeInput>;
+export const UpdateEmployeeInput = z.object({
+  name: Text(120).optional(),
+  designation: OptText(80),
+  phone: Phone.nullable().optional(),
+  joiningDate: IsoDate.nullable().optional(),
+  status: EmployeeStatus.optional(),
+});
+export type UpdateEmployeeInput = z.infer<typeof UpdateEmployeeInput>;
+export const SalaryChangeInput = z.object({ effectiveMonth: Month, amount: PositiveMoney });
+export type SalaryChangeInput = z.infer<typeof SalaryChangeInput>;
+
+export const Employee = z.object({
+  id: Id,
+  code: z.string(),
+  name: z.string(),
+  designation: z.string().nullable(),
+  phone: z.string().nullable(),
+  joiningDate: z.string().nullable(),
+  status: EmployeeStatus,
+  /** Salary in force this month. */
+  monthlySalary: z.string().nullable(),
+  salaryHistory: z.array(z.object({ effectiveMonth: z.string(), amount: z.string() })),
+  /** Unpaid salary across all months. */
+  due: z.string(),
+});
+export type Employee = z.infer<typeof Employee>;
+
+export const SalaryStatus = z.enum(['paid', 'partial', 'unpaid']);
+export const SalaryRecord = z.object({
+  id: Id,
+  employee: Minimal.extend({ designation: z.string().nullable() }),
+  month: z.string(),
+  amount: z.string(),
+  paid: z.string(),
+  due: z.string(),
+  salaryStatus: SalaryStatus,
+  status: PostingStatus,
+  journalEntryId: Id,
+  payments: z.array(z.object({ id: Id, number: z.string(), date: z.string(), amount: z.string(), method: PaymentMethod, status: PostingStatus })),
+});
+export type SalaryRecord = z.infer<typeof SalaryRecord>;
+
+export const SalaryMonth = z.object({
+  month: z.string(),
+  records: z.array(SalaryRecord),
+  totals: z.object({ amount: z.string(), paid: z.string(), due: z.string() }),
+  /** Active employees who have no salary record for the month yet. */
+  pendingEmployees: z.array(Minimal.extend({ monthlySalary: z.string().nullable() })),
+});
+export type SalaryMonth = z.infer<typeof SalaryMonth>;
+
+export const GenerateSalariesInput = z.object({ month: Month, date: IsoDate.optional() });
+export type GenerateSalariesInput = z.infer<typeof GenerateSalariesInput>;
+
+export const SalaryPaymentInput = z.object({
+  obligationId: Id,
+  date: IsoDate,
+  amount: PositiveMoney,
+  method: PaymentMethod,
+  reference: OptText(100),
+  moneyAccountId: Id.optional(),
+});
+export type SalaryPaymentInput = z.infer<typeof SalaryPaymentInput>;
+
+export const SalaryPayment = z.object({
+  id: Id,
+  number: z.string(),
+  employee: Minimal.extend({ designation: z.string().nullable() }),
+  obligationId: Id,
+  month: z.string(),
+  date: z.string(),
+  amount: z.string(),
+  method: PaymentMethod,
+  reference: z.string().nullable(),
+  moneyAccount: z.object({ id: Id, name: z.string() }),
+  status: PostingStatus,
+  journalEntryId: Id,
+  reversalEntryId: Id.nullable(),
+  enteredBy: UserRef,
+  createdAt: z.string(),
+});
+export type SalaryPayment = z.infer<typeof SalaryPayment>;
+
+export const OwnerTransactionKind = z.enum(['deposit', 'withdrawal']);
+export const OwnerTransactionInput = z.object({
+  kind: OwnerTransactionKind,
+  date: IsoDate,
+  amount: PositiveMoney,
+  method: PaymentMethod,
+  reference: OptText(100),
+  description: OptText(300),
+  moneyAccountId: Id.optional(),
+});
+export type OwnerTransactionInput = z.infer<typeof OwnerTransactionInput>;
+export const OwnerTransaction = z.object({
+  id: Id,
+  number: z.string(),
+  kind: OwnerTransactionKind,
+  date: z.string(),
+  amount: z.string(),
+  method: PaymentMethod,
+  reference: z.string().nullable(),
+  description: z.string().nullable(),
+  moneyAccount: z.object({ id: Id, name: z.string() }),
+  status: PostingStatus,
+  journalEntryId: Id,
+  enteredBy: UserRef,
+  createdAt: z.string(),
+});
+export type OwnerTransaction = z.infer<typeof OwnerTransaction>;
+
+/** A tabular report. Every report renders on screen and exports to PDF, Excel and CSV from this one shape. */
+export const ReportColumnKind = z.enum(['text', 'date', 'money', 'number', 'percent']);
+export const Report = z.object({
+  key: z.string(),
+  title: z.string(),
+  /** Period or filter the figures cover, shown on screen and on exports. */
+  subtitle: z.string(),
+  columns: z.array(z.object({ key: z.string(), label: z.string(), kind: ReportColumnKind })),
+  rows: z.array(z.record(z.string(), z.string().nullable())),
+  totals: z.record(z.string(), z.string().nullable()).nullable(),
+  /** Headline figures above the table (label, value, kind). */
+  summary: z.array(z.object({ label: z.string(), value: z.string(), kind: ReportColumnKind })),
+  notes: z.array(z.string()),
+});
+export type Report = z.infer<typeof Report>;
+
+export const REPORT_KEYS = [
+  'cash-ledger',
+  'income-expenditure',
+  'project-costs',
+  'contribution',
+  'customer-balances',
+  'supplier-payables',
+  'team-balances',
+  'overheads',
+  'salaries',
+] as const;
+export const ReportKey = z.enum(REPORT_KEYS);
+export type ReportKey = z.infer<typeof ReportKey>;
+export const REPORT_LABELS: Record<ReportKey, string> = {
+  'cash-ledger': 'Company account ledger',
+  'income-expenditure': 'Monthly income and expenditure',
+  'project-costs': 'Project costs',
+  contribution: 'Completed-project contribution',
+  'customer-balances': 'Customer balances',
+  'supplier-payables': 'Supplier payables',
+  'team-balances': 'Team payables and advances',
+  overheads: 'Company overheads',
+  salaries: 'Salary records',
+};
+
+export const ReportQuery = z.object({
+  from: IsoDate.optional(),
+  to: IsoDate.optional(),
+  projectId: Id.optional(),
+  accountId: Id.optional(),
+  month: Month.optional(),
+  status: z.enum(['active', 'on_hold', 'completed']).optional(),
+  format: z.enum(['json', 'csv', 'xlsx', 'pdf', 'html']).optional(),
+});
+export type ReportQuery = z.infer<typeof ReportQuery>;
+
+export const DashboardQuery = z.object({ from: IsoDate.optional(), to: IsoDate.optional() });
+export type DashboardQuery = z.infer<typeof DashboardQuery>;
+
+/** Company dashboard (12A). Period figures cover from–to; balances are as of today. */
+export const CompanyDashboard = z.object({
+  from: z.string().nullable(),
+  to: z.string().nullable(),
+  activeProjects: z.number(),
+  totalContractValue: z.string(),
+  clientReceipts: z.string(),
+  outstandingClientInvoices: z.string(),
+  teamLiabilities: z.string(),
+  supplierLiabilities: z.string(),
+  salariesDue: z.string(),
+  overhead: z.string(),
+  cashBalance: z.string(),
+  moneyIn: z.string(),
+  moneyOut: z.string(),
+  monthly: z.array(z.object({ month: z.string(), moneyIn: z.string(), moneyOut: z.string(), overhead: z.string() })),
+});
+export type CompanyDashboard = z.infer<typeof CompanyDashboard>;

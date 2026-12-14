@@ -88,7 +88,7 @@ export function groupBalances<T>(rows: DimRow[], key: (r: DimRow) => string, fn:
 }
 
 /** Serialises postings for one team or supplier, so two payments cannot both use the same advance. */
-export async function lockParty(tx: Tx, kind: 'team' | 'supplier' | 'purchase_line', id: string) {
+export async function lockParty(tx: Tx, kind: 'team' | 'supplier' | 'purchase_line' | 'salary_obligation' | 'salary_month', id: string) {
   await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`${kind}:${id}`}))`);
 }
 
