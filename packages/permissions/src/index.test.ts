@@ -48,6 +48,6 @@ describe('module licensing', () => {
 
   it('entry forms follow both module and permission', () => {
     const forms = allowedEntryForms(access('data_entry', ['projects', 'sales', 'teams'])).map((f) => f.key);
-    expect(forms).toEqual(['client_receipt', 'team_payment']);
+    expect(forms).toEqual(['client_receipt', 'work_measurement', 'team_payment']);
   });
 });
