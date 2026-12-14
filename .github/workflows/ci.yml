@@ -38,3 +38,28 @@ jobs:
           PDF_CHROMIUM_PATH: /usr/bin/google-chrome
       - name: Mobile bundle compiles
         run: pnpm --filter @seds/mobile export:check
+
+  docker:
+    # Builds the server images and runs the whole stack once: setup, API, web, backup, and a PDF.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build images
+        run: |
+          docker build --target api -t seds-api .
+          docker build --target web -t seds-web --build-arg API_URL=http://api:4000 .
+      - name: Start the stack
+        run: |
+          cp deploy/.env.example deploy/.env
+          docker compose -f deploy/docker-compose.yml --env-file deploy/.env up -d --no-build
+          for i in $(seq 1 60); do curl -fs http://localhost:3000/login > /dev/null && break; sleep 2; done
+      - name: Smoke test (company, expense, dashboard, PDF voucher)
+        run: node scripts/smoke.mjs http://localhost:3000 admin@seds.example change-me-admin-password
+      - name: A backup was written
+        run: docker compose -f deploy/docker-compose.yml --env-file deploy/.env exec -T backup sh -c 'ls /backups/seds-*.dump'
+      - name: Logs on failure
+        if: failure()
+        run: docker compose -f deploy/docker-compose.yml --env-file deploy/.env logs --tail 80

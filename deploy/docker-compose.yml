@@ -1,0 +1,116 @@
+# Full SEDS ERP stack: PostgreSQL, one-shot database setup, API, web app, daily backups,
+# and (with --profile https) Caddy for automatic HTTPS on a server.
+#
+#   cp deploy/.env.example deploy/.env      # then set every password and secret
+#   docker compose -f deploy/docker-compose.yml --env-file deploy/.env up -d --build
+#
+# Web app: http://localhost:${WEB_PORT}. Sign in with PLATFORM_ADMIN_EMAIL to create companies.
+name: seds
+
+x-db-env: &db-env
+  DATABASE_URL_ADMIN: postgres://postgres:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@postgres:5432/postgres
+  DATABASE_URL_OWNER: postgres://seds_owner:${DB_OWNER_PASSWORD:?set DB_OWNER_PASSWORD}@postgres:5432/seds
+  DATABASE_URL: postgres://seds_app:${DB_APP_PASSWORD:?set DB_APP_PASSWORD}@postgres:5432/seds
+  DATABASE_URL_PLATFORM: postgres://seds_platform:${DB_PLATFORM_PASSWORD:?set DB_PLATFORM_PASSWORD}@postgres:5432/seds
+
+services:
+  postgres:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  # Creates the roles and database if needed, applies migrations and creates or updates the first SEDS administrator. Safe to re-run.
+  setup:
+    build: { context: .., target: api }
+    image: seds-api
+    restart: "no"
+    depends_on:
+      postgres: { condition: service_healthy }
+    environment:
+      <<: *db-env
+      DB_NAME: seds
+      DB_OWNER_PASSWORD: ${DB_OWNER_PASSWORD}
+      DB_APP_PASSWORD: ${DB_APP_PASSWORD}
+      DB_PLATFORM_PASSWORD: ${DB_PLATFORM_PASSWORD}
+      PLATFORM_ADMIN_EMAIL: ${PLATFORM_ADMIN_EMAIL:?set PLATFORM_ADMIN_EMAIL}
+      PLATFORM_ADMIN_PASSWORD: ${PLATFORM_ADMIN_PASSWORD:?set PLATFORM_ADMIN_PASSWORD}
+    working_dir: /app/packages/db
+    command: ["sh", "-c", "for s in bootstrap migrate seed; do node /app/node_modules/tsx/dist/cli.mjs src/scripts/$$s.ts || exit 1; done"]
+    healthcheck: { disable: true }
+
+  api:
+    image: seds-api
+    restart: unless-stopped
+    depends_on:
+      setup: { condition: service_completed_successfully }
+    environment:
+      DATABASE_URL: postgres://seds_app:${DB_APP_PASSWORD}@postgres:5432/seds
+      DATABASE_URL_PLATFORM: postgres://seds_platform:${DB_PLATFORM_PASSWORD}@postgres:5432/seds
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET (32+ characters)}
+      CORS_ORIGINS: ${PUBLIC_ORIGIN:-http://localhost:3000}
+      # false only for plain http on a local network; keep true behind HTTPS.
+      COOKIE_SECURE: ${COOKIE_SECURE:-true}
+      STORAGE_DRIVER: ${STORAGE_DRIVER:-local}
+      S3_BUCKET: ${S3_BUCKET:-}
+      S3_ENDPOINT: ${S3_ENDPOINT:-}
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-}
+    volumes: [storage:/data/storage]
+    # Published so the mobile app can reach the API over the local network.
+    ports: ["${API_PORT:-4000}:4000"]
+
+  web:
+    build:
+      context: ..
+      target: web
+      args: { API_URL: http://api:4000 }
+    image: seds-web
+    restart: unless-stopped
+    depends_on: [api]
+    environment:
+      API_URL: http://api:4000
+    ports: ["${WEB_PORT:-3000}:3000"]
+
+  # Nightly compressed backup with retention; restore with scripts/restore.sh (see README "Backups").
+  backup:
+    # The PostgreSQL 16 image carries the matching pg_dump.
+    image: postgres:16
+    restart: unless-stopped
+    depends_on:
+      setup: { condition: service_completed_successfully }
+    environment:
+      BACKUP_DATABASE_URL: postgres://seds_owner:${DB_OWNER_PASSWORD}@postgres:5432/seds
+      BACKUP_DIR: /backups
+      BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-30}
+    volumes:
+      - backups:/backups
+      - ../scripts:/scripts:ro
+    healthcheck: { disable: true }
+    entrypoint: []
+    command: ["sh", "-c", "while true; do bash /scripts/backup.sh || echo 'backup failed'; sleep $${BACKUP_INTERVAL_SECONDS:-86400}; done"]
+
+  # docker compose --profile https up -d   (needs SITE_ADDRESS=erp.example.com pointing at this server)
+  caddy:
+    image: caddy:2
+    profiles: [https]
+    restart: unless-stopped
+    depends_on: [web]
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:-localhost}
+    ports: ["80:80", "443:443"]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+
+volumes:
+  pgdata:
+  storage:
+  backups:
+  caddy_data:

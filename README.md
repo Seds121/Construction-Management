@@ -74,6 +74,26 @@ Sign in at http://localhost:3000 with the platform administrator, create a compa
 
 Mobile: set `EXPO_PUBLIC_API_URL` to an address your phone can reach (see `apps/mobile/.env.example`), then `pnpm --filter @seds/mobile dev` and open it in Expo Go.
 
+## Run the full stack with Docker
+
+`deploy/` runs everything in containers: PostgreSQL 16, a one-shot setup (roles, database, migrations, first platform administrator), the API (with Chromium for PDFs), the web app, a nightly backup job, and optionally Caddy for HTTPS.
+
+```bash
+cp deploy/.env.example deploy/.env     # change every password and JWT_SECRET
+docker compose -f deploy/docker-compose.yml --env-file deploy/.env up -d --build
+```
+
+- Open `http://<this machine>:3000` (or `WEB_PORT`). Over plain http on a LAN keep `COOKIE_SECURE=false`; with a domain set `SITE_ADDRESS`, `COOKIE_SECURE=true` and add `--profile https` so Caddy serves it with a certificate.
+- The mobile app talks to the API port (`API_PORT`, default 4000): set `EXPO_PUBLIC_API_URL=http://<this machine>:4000`.
+- Re-running `up` is safe: setup re-applies roles and migrations without touching data.
+- `node scripts/smoke.mjs <web url> <admin email> <admin password>` checks a running stack end to end with a throwaway company.
+
+## Backups and restore
+
+- The `backup` service runs `scripts/backup.sh` every `BACKUP_INTERVAL_SECONDS` (default daily) into the `backups` volume, checks each archive is readable, and deletes archives older than `BACKUP_RETENTION_DAYS` (default 30). Copy that volume off the server too.
+- Restore into a new database, never over the live one: `RESTORE_ADMIN_URL=postgres://postgres:…@host:5432/postgres scripts/restore.sh <file.dump> seds_restore`. It prints the number of unbalanced journal entries, which must be 0, then point `DATABASE_URL`/`DB_NAME` at the restored database.
+- Practise a restore once a month (see [docs/pilot.md](docs/pilot.md)).
+
 ## Tests
 
 ```bash
@@ -92,8 +112,9 @@ The API tests create a fresh `seds_test` database (override the admin connection
 - Phase 3: one steel fixer on two plots at different rates with a consolidated ledger (Rs. 324,000 work, Rs. 200,000 paid, Rs. 124,000 balance); advance Rs. 20,000 + 8 t x Rs. 12,000 + Rs. 30,000 keeps cost at Rs. 96,000 with Rs. 46,000 owed; 200 bags x Rs. 1,400 + Rs. 5,000 delivery with Rs. 100,000 paid gives cost Rs. 285,000, cash out Rs. 100,000 and payable Rs. 185,000; Rs. 1,150,000 purchases less Rs. 850,000 paid leaves Rs. 300,000 and a Rs. 100,000 payment leaves Rs. 200,000 with costs unchanged; 50 bags x Rs. 1,400 moves Rs. 70,000 from Plot # 44 to Plot # 50 with the company total unchanged, refuses same-project and cross-company transfers, and reverses as one linked correction.
 
 - Phase 4: Rs. 5,000 fuel reduces the account once, appears in company expenses and in no project; five salaries of Rs. 240,000 with Rs. 180,000 paid leave Rs. 60,000 due, a later Rs. 15,000 settles the partial salary without duplication, and the month's overheads are Rs. 425,000 incurred and Rs. 365,000 cash out; opening Rs. 1,000,000 + receipts Rs. 1,250,000 − supplier Rs. 550,000 − team Rs. 300,000 − expenses Rs. 100,000 = Rs. 1,300,000 with each form replayed and posted once; the completed project gives Rs. 500,000 contribution and 35.71% margin; Plot # 50 shows Rs. 950,000 paid out and Rs. 300,000 net cash flow; dashboard date filters match the ledger; the customer statement carries no internal costs while the project cost report does, both with the company brand.
+- Phase 5: simultaneous entries (12 expenses at once, racing salary payments, parallel salary generation, receipts and team payments) never double-post or overpay; duplicate clicks on every money form post once; a failed entry leaves no record and no number gap; invalid amounts are refused; another company's records answer 404 by direct URL; disabled modules and suspended companies are blocked; responses carry security headers and tampered tokens are refused; one company runs through every form with balanced books; a backup restored through the scripts gives identical books with row-level security intact.
 
-CI (GitHub Actions) runs build, typecheck, all tests against Postgres 16, and an Android bundle of the mobile app.
+CI (GitHub Actions) runs build, typecheck, all tests against Postgres 16, an Android bundle of the mobile app, and builds the Docker images, starts the stack and smoke-tests it (including a PDF and a backup).
 
 ## Roadmap
 
@@ -103,6 +124,6 @@ CI (GitHub Actions) runs build, typecheck, all tests against Postgres 16, and an
 | 2 | Customers, quotations, contracts, projects, client receipts; first mobile forms | Done |
 | 3 | Teams, work measurements, purchases, supplier payments, transfers | Done |
 | 4 | Company expenses, salaries, central account, dashboards and exports | Done |
-| 5 | End-to-end testing, security checks, Home Solution pilot, then MZS onboarding | Next |
+| 5 | End-to-end testing, security checks, Docker deployment and backups; Home Solution pilot, then MZS onboarding | Built; pilot next |
 
 Each phase is done when its requirements' developer-test numbers come out exactly, as automated tests.
