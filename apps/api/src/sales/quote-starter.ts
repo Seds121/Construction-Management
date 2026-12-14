@@ -1,17 +1,23 @@
 /**
  * Starter quotation setup every company receives the first time it opens
- * quotation templates. Wording follows the Home Solutions grey structure
- * labour-rate agreement; each company edits or archives what it does not use.
+ * quotation templates (version 2: agreement format).
  *
- * Rates are filled only where that agreement states them; everything else is
- * left empty so nobody is quoted a guessed price.
+ * The three agreement templates share one base: the same sections and terms,
+ * with only the lines that differ between grey structure, red structure and
+ * finishes. Wording follows the labour-rate agreement the company supplied.
+ * Lines we could not take from that agreement (mostly the finishes scope) are
+ * written as "[Edit: ...]" placeholders so nobody signs a guessed term.
  */
+
+export type SectionStyle = 'paragraph' | 'numbered' | 'lettered' | 'bullets';
 
 export interface StarterClause {
   key: string;
   section: string;
   title: string;
   body: string;
+  level?: 1 | 2;
+  style?: SectionStyle;
 }
 
 export interface StarterItem {
@@ -31,60 +37,143 @@ export interface StarterTemplate {
   defaultRate: string | null;
   baseDescription: string;
   validityDays: number;
-  paymentSchedule: { milestone: string; percent: string }[];
+  paymentSchedule: { milestone: string; percent: string; days?: number | null }[];
   items: { key: string; qty?: string | null }[];
   clauses: string[];
+  floors: string[];
+  documentKind: 'quotation' | 'agreement';
+  documentTitle: string;
 }
 
+export const STARTER_VERSION = 2;
+
+/** Template names of the first starter pack; archived when a company moves to version 2. */
+export const V1_TEMPLATE_NAMES = ['Grey structure (labour only)', 'Grey structure (with material)', 'Finishing work', 'Renovation'];
+
 const S = {
-  value: 'Contract value',
-  measure: 'Measurement of covered area',
-  sub: 'Scope of work: substructure',
-  sup: 'Scope of work: superstructure',
-  grey: 'Scope of work: grey structure finishing',
-  ep: 'Electrical and plumbing work',
-  finish: 'Scope of work: finishing',
-  reno: 'Scope of work: renovation',
-  excl: 'Exclusions and extra-rate items',
-  client: 'Client responsibilities',
-  contractor: 'Contractor responsibilities',
-  pay: 'Payment terms',
-  time: 'Completion time',
-  general: 'General terms',
-  end: 'Termination',
-  disputes: 'Disputes',
-  validity: 'Validity',
+  value: 'CONTRACT VALUE',
+  notIncluded: 'a) WORK NOT INCLUDED',
+  extra: 'b) ITEMS EXCLUDED FROM THE QUOTATION AND CHARGED EXTRA',
+  sub: 'I. SUB STRUCTURE',
+  sup: 'II. SUPER STRUCTURE (RED STRUCTURE)',
+  grey: 'III. SCOPE OF WORK FOR GREY STRUCTURE',
+  finish: 'IV. SCOPE OF WORK FOR FINISHES',
+  client: 'CLIENT RESPONSIBILITIES',
+  general: 'GENERAL TERMS & CONDITIONS',
+  time: 'COMPLETION TIME',
+  pay: 'SCHEDULE OF PAYMENTS',
+  ep: 'ELECTRICAL AND PLUMBING WORK',
 };
 
+const VALUE_TAIL =
+  'on the plot in accordance with the drawings and specifications provided by the client. The provided and expected approximate covered area, rates and cost of the project are as follows:\n{{value_table}}';
+const NOT_INCLUDED_TAIL =
+  'roof treatment, woodwork, doors, cupboards, windows, grills, false ceiling, paint and any other work not mentioned in the above rates. Construction will be done as per the approved drawings. Any change or extra work will be charged separately.';
+
 export const STARTER_CLAUSES: StarterClause[] = [
-  { key: 'value_labour', section: S.value, title: 'Labour rate', body: 'The agreed labour rate is {{rate}} per square foot (SFT) of covered area for civil works up to and including grey structure. The client supplies all construction material. The final contract value is the measured covered area multiplied by {{rate}}.' },
-  { key: 'value_material', section: S.value, title: 'Rate with material', body: 'The agreed rate is {{rate}} per square foot (SFT) of covered area, including labour and the construction material listed in the scope. The final contract value is the measured covered area multiplied by {{rate}}.' },
-  { key: 'measure_method', section: S.measure, title: 'Method', body: 'Covered area is measured outer face to outer face of external walls on each floor, including stair hall and toilets.' },
-  { key: 'measure_mumty', section: S.measure, title: 'Mumty shades', body: 'The covered area includes the Mumty. Mumty shades are not included; they are jointly measured on completion and charged at the same rate per SFT.' },
-  { key: 'measure_tanks', section: S.measure, title: 'Boundary wall and tanks', body: 'Front boundary wall, underground water tank, septic tank and overhead water tank are included in the covered area and the rate. No separate charge applies to them.' },
-  { key: 'measure_final', section: S.measure, title: 'Final measurement', body: 'Final area is jointly measured by both parties on site and signed. If it differs from {{area}}, the contract value is adjusted at the same rate.' },
-  { key: 'scope_general', section: S.sub, title: 'Basis', body: 'All work is executed as per the approved architectural and structural drawings. Labour, tools, shuttering (plywood formwork), scaffolding and mixer are provided by the contractor.' },
-  { key: 'scope_sub', section: S.sub, title: 'Substructure items', body: '1. Layout and marking of foundation as per drawings.\n2. Lean concrete (PCC) under foundations as per drawings.\n3. Footings (strip / isolated / raft) as per structural design.\n4. Brick masonry up to plinth level in cement sand mortar 1:5.\n5. Plinth beam and DPC as per drawings.\n6. Underground water tank and septic tank as per drawings.' },
-  { key: 'scope_sup', section: S.sup, title: 'Superstructure items', body: '1. RCC columns, beams, lintels and band beams as per structural design.\n2. Brick masonry 4½" and 9" walls up to ceiling level in cement sand mortar 1:5.\n3. Fixing of door frames (chokhats) supplied by the client.\n4. RCC roof slabs of all floors and Mumty.\n5. Staircase in RCC as per drawings.\n6. Brick masonry parapet wall.\n7. Overhead water tank as per drawings.\n8. Front boundary wall as per drawings.' },
-  { key: 'scope_grey', section: S.grey, title: 'Grey finishing items', body: '1. All internal and external cement plaster, plain finish (no designs, grooves or mouldings).\n2. Ceiling plaster.\n3. Kacha floor (PCC 1:4:8) on the ground floor only, side passages and ramp.\nWork is complete when the plaster work and ground floor kacha floor are finished and the site is cleared of the contractor\'s debris.' },
-  { key: 'ep_scope', section: S.ep, title: 'Electrical and plumbing labour', body: 'All electrical and plumbing labour from start to final completion is included for a separate lump sum. The client supplies all electrical and plumbing material, fittings and accessories.\n1. Electrical, grey stage: conduits, back boxes and DB boxes in walls and slabs as per electrical drawings.\n2. Plumbing, grey stage: water supply, drainage and sewerage pipes in walls, floors and slabs, connections to the tanks and septic tank, pressure testing of water lines before plaster.\n3. Electrical, final stage: wiring, distribution boards and breakers, switches, sockets, light fittings, fans and accessories, testing and commissioning.\n4. Plumbing, final stage: taps, mixers, showers, washbasins, WCs, kitchen sink, geysers, water pumps and sanitary accessories, testing for leaks.\nFinal-stage fixing is done when the client\'s finishing works allow, and may continue after the grey structure completion date.' },
-  { key: 'ep_payment', section: S.ep, title: 'Electrical and plumbing payments', body: 'The electrical and plumbing lump sum is paid separately: 40% when grey-stage work starts, 30% when grey-stage work is complete before plaster, and 30% when final fixing of all accessories is complete and tested.' },
-  { key: 'finish_scope', section: S.finish, title: 'Finishing basis', body: 'Finishing work is executed as per the approved drawings and the finishes selected by the client in writing. Each item is measured on site on completion and charged at the quoted rate.' },
-  { key: 'reno_scope', section: S.reno, title: 'Renovation basis', body: 'Renovation work is limited to the items listed in this quotation. Any hidden defect found after opening walls, floors or ceilings is reported to the client and repaired only on the client\'s written order at an agreed rate.' },
-  { key: 'excl_list', section: S.excl, title: 'Not included', body: 'The following are not included in the rate. They are done only on the client\'s written order at the quoted extra rates or at market rates agreed in writing.\n1. Excavation, backfilling, dareshi and compaction.\n2. Waterproofing and roof treatment, thermopore sheets.\n3. Flooring (tile, marble) and skirting.\n4. Electrical and plumbing material, fittings and accessories.\n5. Woodwork, doors, windows, cupboards, grills, steel work.\n6. False ceiling, paint, putty and any design or decorative plaster.\n7. Any work outside the boundary wall, except the ramp.\n8. Approvals, society fees, permits and utility connections.' },
-  { key: 'excl_change', section: S.excl, title: 'Change orders', body: 'Any change from the approved drawings is done only through a written change order signed by both parties, stating the cost and time effect.' },
-  { key: 'client_labour', section: S.client, title: 'Client duties (labour rate)', body: '1. Hand over clear, vacant possession of the plot.\n2. Provide approved architectural and structural drawings before start of work.\n3. Supply all construction material (cement, sand, crush, bricks, steel, water, binding wire etc.) on site on time, as per the contractor\'s material requirement list.\n4. Provide water and electricity on site, and pay society dues and utility bills.\n5. Provide a watchman and be responsible for security of material on site.\n6. Carry out curing (tarai) of concrete and masonry as advised by the contractor.\n7. Obtain all approvals and permits.\n8. Make payments as per the payment schedule.' },
-  { key: 'client_material', section: S.client, title: 'Client duties (with material)', body: '1. Hand over clear, vacant possession of the plot.\n2. Provide approved architectural and structural drawings before start of work.\n3. Provide water and electricity on site, and pay society dues and utility bills.\n4. Obtain all approvals and permits.\n5. Make payments as per the payment schedule.' },
-  { key: 'contractor_duties', section: S.contractor, title: 'Contractor duties', body: '1. Provide skilled and unskilled labour, supervision, tools, plywood shuttering, scaffolding and concrete mixer machine up to completion.\n2. Execute work as per drawings and good construction practice: true lines, levels and plumb; concrete mixes as per structural design.\n3. Give the client a written material requirement list at least 3 days before each material is needed.\n4. Use material economically.\n5. Be responsible for the safety, conduct, wages and accommodation of its labour.\n6. Inform the client before each slab casting so the client or its engineer can check steel and shuttering.' },
-  { key: 'contractor_defects', section: S.contractor, title: 'Defects liability', body: 'The contractor repairs, at its own labour cost, any defect in its workmanship reported within 120 days of completion. Cracks due to settlement, poor material or inadequate curing by the client are excluded.' },
-  { key: 'pay_terms', section: S.pay, title: 'Milestone payments', body: 'Payments are a percentage of the main work value as per the payment schedule. Each milestone is paid within 2 days of joint verification; slab payments are made one day before or on the day of slab casting. The last payment is adjusted for the final jointly measured area and any approved change orders.' },
-  { key: 'time_grey', section: S.time, title: 'Completion period', body: 'The work will be completed within 120 days from the date of advance payment. This period is extended for delay in payment, delay in material supply or drawings by the client, change orders, public holidays (Eid etc.), and rain or weather that stops work. The contractor informs the client of each such delay in writing (message or letter).' },
-  { key: 'general_delay', section: S.general, title: 'Late payment', body: 'If a payment is delayed more than 7 days, the contractor may stop work until paid, and idle labour is charged at the quoted rate.' },
-  { key: 'general_material', section: S.general, title: 'Client material', body: 'The contractor is not responsible for quality of material supplied by the client, but must report visibly defective material before using it.' },
-  { key: 'general_other', section: S.general, title: 'Contingencies and fees', body: 'Contingencies: none, unless agreed in writing. Rates are for construction work only and do not include approval fees or special services.' },
-  { key: 'end_notice', section: S.end, title: 'Termination', body: '1. Either party may terminate by 15 days written notice if the other party seriously breaches the agreement and does not correct the breach within that notice period.\n2. On termination, both parties jointly measure the work done. The client pays for all work done at the agreed rate, less payments already made. The contractor removes its tools and shuttering.\n3. Advance paid for work not yet done is refunded or adjusted against work done.' },
-  { key: 'disputes', section: S.disputes, title: 'Disputes', body: 'Any dispute is first settled by mutual discussion. If not settled within 15 days, it is referred to an arbitrator agreed by both parties under the Arbitration Act, 1940.' },
-  { key: 'validity', section: S.validity, title: 'Validity', body: 'This quotation is valid until {{valid_until}}. Rates may be revised after that date.' },
+  // 1. Contract value: one sentence per template.
+  { key: 'value_grey', section: S.value, title: 'Grey structure', body: `This contract is based on a lump sum area of {{area}} at a labour rate of {{rate}} per SFT for civil works up to grey structure ${VALUE_TAIL}` },
+  { key: 'value_red', section: S.value, title: 'Red structure', body: `This contract is based on a lump sum area of {{area}} at a labour rate of {{rate}} per SFT for civil works up to red structure ${VALUE_TAIL}` },
+  { key: 'value_finish', section: S.value, title: 'Finishes', body: `This contract is based on a lump sum area of {{area}} at a labour rate of {{rate}} per SFT for civil works up to grey structure and all finishing works listed below ${VALUE_TAIL}` },
+
+  // a) Work not included: red adds plaster and PCC.
+  { key: 'excl_grey', section: S.notIncluded, title: 'Grey structure', level: 2, body: `Work not included: excavation, backfill, compaction, electrical and plumbing, ${NOT_INCLUDED_TAIL}` },
+  { key: 'excl_red', section: S.notIncluded, title: 'Red structure', level: 2, body: `Work not included: excavation, backfill, compaction, electrical and plumbing, plaster, PCC (kacha floor), side passage and ramp, ${NOT_INCLUDED_TAIL}` },
+  { key: 'excl_finish', section: S.notIncluded, title: 'Finishes', level: 2, body: 'Work not included: excavation, backfill and compaction, and [Edit: list any other work that is not included]. Construction will be done as per the approved drawings. Any change or extra work will be charged separately.' },
+
+  // b) Extra-rate items.
+  {
+    key: 'extra_items',
+    section: S.extra,
+    title: 'Structure',
+    level: 2,
+    style: 'bullets',
+    body: 'Any kind of work outside the boundary wall, except the ramp, charged extra by mutual understanding\nWaterproofing (top roof)\nFlooring works (marble / tile)\nThermopore sheets on the roof top\nR.C.C wall @ Rs. 250 / SFT\nR.C.C parapet wall @ Rs. 250 / SFT\nStore room (lump sum) Rs. 25,000',
+  },
+  {
+    key: 'extra_finish',
+    section: S.extra,
+    title: 'Finishes',
+    level: 2,
+    style: 'bullets',
+    body: 'Any kind of work outside the boundary wall, except the ramp, charged extra by mutual understanding\nR.C.C wall @ Rs. 250 / SFT\nR.C.C parapet wall @ Rs. 250 / SFT\nStore room (lump sum) Rs. 25,000\n[Edit: add any other extra-rate items]',
+  },
+
+  // I-III: structure scope, shared.
+  {
+    key: 'scope_sub',
+    section: S.sub,
+    title: 'Sub structure',
+    level: 2,
+    style: 'numbered',
+    body: "According to the structural engineer's design.\nFoundation preparation according to the drawings.\nLean concrete as per the drawings.\nStrip footing as per the structural design.\nBrick masonry work up to plinth beam in cement sand mortar (1:5).\nUnderground water tank and septic tank, complete, as per the drawings.\nPlinth beam and DPC as per the drawings.",
+  },
+  {
+    key: 'scope_sup',
+    section: S.sup,
+    title: 'Super structure',
+    level: 2,
+    style: 'numbered',
+    body: "According to the structural engineer's design.\nBrick masonry 4½\" or 9\" thick up to ceiling level where required.\nDoor chokhats.\nBand beam at lintel level.\nRoof structure: RCC slabs, lintels and beams as per the drawings.\nBrick masonry parapet wall. An R.C.C parapet wall is charged extra @ Rs. 250 / SFT.\nFormwork will be plywood.\nOverhead water tank, complete, as per the drawings.\nMumty room as per the drawings.\nBoundary wall as per the drawings.",
+  },
+  {
+    key: 'scope_grey',
+    section: S.grey,
+    title: 'Grey structure',
+    level: 2,
+    style: 'numbered',
+    body: 'Dareshi and compaction of backfill material by manual / jumper (paid by the owner).\nFloor (kacha, PCC 1:4:8).\nSide passage and ramp kacha.\nAll kinds of internal and external plaster work (simple plaster, no design inside or outside the building).',
+  },
+  {
+    key: 'scope_finish',
+    section: S.finish,
+    title: 'Finishes',
+    level: 2,
+    style: 'numbered',
+    body: 'Flooring: [Edit: tile / marble, areas and skirting].\nWaterproofing and roof treatment: [Edit: details].\nPaint and putty: [Edit: internal and external, number of coats].\nElectrical and plumbing: [Edit: labour only or with fittings].\nWoodwork, doors and windows: [Edit: items].\nFalse ceiling: [Edit: areas and type].\n[Edit: add or remove finishing items to match the scope agreed with the client].',
+  },
+
+  // 2. Client responsibilities, shared.
+  {
+    key: 'client',
+    section: S.client,
+    title: 'Client responsibilities',
+    style: 'numbered',
+    body: 'The owner shall provide the contractor clean possession of the land for construction of the house.\nProvision of all working drawings.\nProvision of water and electricity.\nExcavation and compaction charges will be paid by the client as per site.\nWatchman.\nAll kinds of curing (tarai) work.\nProvision of all construction material.\nPermits are the responsibility of the client.',
+  },
+
+  // 3. General terms, shared.
+  {
+    key: 'general',
+    section: S.general,
+    title: 'General terms',
+    style: 'lettered',
+    body: 'The contractor shall submit a bill for all work executed, and payment will be released after joint verification but not later than two (2) days. Slab pouring payments are released one day before slab pouring or on the day of slab pouring.\nAll payments shall be made to the contractor according to the payment schedule attached with this agreement.\n{{company}} carries out the works discussed in the quotation. Any item added or excluded is charged at the unit rates. Any work that is not discussed and has no unit rate will be charged at market rates agreed by both parties (client and contractor).\nAll changes in the work shall be authorized by a written change order signed by the owner.\nThe rates for construction of the project are agreed on the basis of an approximate area of {{area}}, covering the floors listed above, open area, and the boundary wall inside the street.\nAll works shall be strictly carried out according to the drawings and specifications provided and duly approved by the owner.\nAny delay in the payment schedule by the owner shall be added to the completion period. Any delay in payment which results in idle labour will be charged to the owner at the terms agreed between both parties.\nContingency cost will be applied on the total estimate, if required, as decided at the time of agreement.\nThese prices are only for construction works. Fees or costs of approvals and any other special services are not included.\nAll dues of the society and electricity bills will be the responsibility of the employer.',
+  },
+
+  // 4. Completion time: differs by template.
+  { key: 'time_grey', section: S.time, title: 'Grey structure', body: 'Completion time is 120 days excluding public holidays (Eid etc.) and weather delays. These delays will be notified to the owner of the plot. Work will be deemed completed when the plaster work (the last job of civil work) is completed.' },
+  { key: 'time_red', section: S.time, title: 'Red structure', body: 'Completion time is 90 days excluding public holidays (Eid etc.) and weather delays. These delays will be notified to the owner of the plot. Work will be deemed completed when the red structure work is completed.' },
+  { key: 'time_finish', section: S.time, title: 'Finishes', body: 'Completion time is [Edit: number of] days excluding public holidays (Eid etc.) and weather delays. These delays will be notified to the owner of the plot. Work will be deemed completed when [Edit: the last finishing item] is completed.' },
+
+  // 5. Payment schedule, shared.
+  {
+    key: 'pay',
+    section: S.pay,
+    title: 'Payment schedule',
+    body: 'The employer shall pay the contractor as per the following payment schedule against the estimated project cost of {{base_value}}.\n{{payment_schedule}}\nThe bank details for transactions related to this project are as follows:\n{{bank_details}}',
+  },
+
+  // Linked to catalog items, used when those items are added.
+  {
+    key: 'ep_scope',
+    section: S.ep,
+    title: 'Electrical and plumbing labour',
+    style: 'numbered',
+    body: "All electrical and plumbing labour from start to final completion is included for a separate lump sum. The client supplies all electrical and plumbing material, fittings and accessories.\nElectrical, grey stage: conduits, back boxes and DB boxes in walls and slabs as per electrical drawings.\nPlumbing, grey stage: water supply, drainage and sewerage pipes, connections to the tanks and septic tank, pressure testing before plaster.\nElectrical, final stage: wiring, distribution boards, switches, sockets, light fittings, fans, testing and commissioning.\nPlumbing, final stage: taps, mixers, showers, washbasins, WCs, sinks, geysers, pumps and accessories, testing for leaks.",
+  },
+  { key: 'ep_payment', section: S.ep, title: 'Electrical and plumbing payments', style: 'numbered', body: 'The electrical and plumbing lump sum is paid separately: 40% when grey-stage work starts, 30% when grey-stage work is complete before plaster, and 30% when final fixing of all accessories is complete and tested.' },
+  { key: 'general_delay', section: S.general, title: 'Idle labour', style: 'lettered', body: 'If a payment is delayed more than 7 days, the contractor may stop work until paid, and idle labour is charged at the quoted rate.' },
 ];
 
 export const STARTER_ITEMS: StarterItem[] = [
@@ -97,10 +186,10 @@ export const STARTER_ITEMS: StarterItem[] = [
   { key: 'idle', name: 'Idle labour due to client delay', kind: 'service', unit: 'Per team per day', calcType: 'qty_rate', defaultRate: '5000.00', details: 'One team = 1 mason + 1 labourer.', clauses: ['general_delay'] },
   { key: 'excavation', name: 'Excavation, backfilling and compaction', kind: 'work', unit: 'Lump sum', calcType: 'fixed', defaultRate: null, details: 'Excavation for foundations, backfilling, dareshi and compaction.' },
   { key: 'waterproof', name: 'Waterproofing and roof treatment', kind: 'work', unit: 'SFT', calcType: 'qty_rate', defaultRate: null, details: 'Roof waterproofing and treatment including thermopore sheets where specified.' },
-  { key: 'tile', name: 'Tile / marble flooring with skirting', kind: 'work', unit: 'SFT', calcType: 'qty_rate', defaultRate: null, details: 'Laying of tiles or marble with skirting, as per the client\'s selection.', clauses: ['finish_scope'] },
-  { key: 'paint', name: 'Paint and putty', kind: 'work', unit: 'SFT', calcType: 'qty_rate', defaultRate: null, details: 'Surface preparation, putty and paint, number of coats as agreed.', clauses: ['finish_scope'] },
-  { key: 'ceiling', name: 'False ceiling', kind: 'work', unit: 'SFT', calcType: 'qty_rate', defaultRate: null, details: 'False ceiling as per the approved design.', clauses: ['finish_scope'] },
-  { key: 'woodwork', name: 'Doors, windows and woodwork', kind: 'work', unit: 'Lump sum', calcType: 'fixed', defaultRate: null, details: 'Doors, windows, cupboards and woodwork as per the agreed schedule.', clauses: ['finish_scope'] },
+  { key: 'tile', name: 'Tile / marble flooring with skirting', kind: 'work', unit: 'SFT', calcType: 'qty_rate', defaultRate: null, details: 'Laying of tiles or marble with skirting, as per the client\'s selection.' },
+  { key: 'paint', name: 'Paint and putty', kind: 'work', unit: 'SFT', calcType: 'qty_rate', defaultRate: null, details: 'Surface preparation, putty and paint, number of coats as agreed.' },
+  { key: 'ceiling', name: 'False ceiling', kind: 'work', unit: 'SFT', calcType: 'qty_rate', defaultRate: null, details: 'False ceiling as per the approved design.' },
+  { key: 'woodwork', name: 'Doors, windows and woodwork', kind: 'work', unit: 'Lump sum', calcType: 'fixed', defaultRate: null, details: 'Doors, windows, cupboards and woodwork as per the agreed schedule.' },
   { key: 'cement', name: 'Cement', kind: 'material', unit: 'Bag', calcType: 'qty_rate', defaultRate: null, details: null },
   { key: 'steel', name: 'Steel / Saria', kind: 'material', unit: 'Tonne', calcType: 'qty_rate', defaultRate: null, details: null },
   { key: 'bricks', name: 'Bricks', kind: 'material', unit: 'Per 1,000', calcType: 'qty_rate', defaultRate: null, details: null },
@@ -108,66 +197,72 @@ export const STARTER_ITEMS: StarterItem[] = [
   { key: 'crush', name: 'Crush / Bajri', kind: 'material', unit: 'CFT', calcType: 'qty_rate', defaultRate: null, details: null },
 ];
 
-const GREY_SCHEDULE = [
-  { milestone: 'Advance on signing of agreement', percent: '15' },
-  { milestone: 'Plinth beam and DPC complete', percent: '10' },
-  { milestone: 'Ground floor roof slab cast', percent: '15' },
-  { milestone: 'First floor brickwork up to lintel level', percent: '10' },
-  { milestone: 'First floor roof slab cast', percent: '15' },
-  { milestone: 'Mumty slab, parapet and overhead tank complete', percent: '10' },
-  { milestone: 'Internal and ceiling plaster complete', percent: '15' },
-  { milestone: 'External plaster and ground floor kacha complete, final measurement', percent: '10' },
+
+/** The six milestones of the supplied agreement, as shares of its Rs. 875,000 value, with its day estimates. */
+const STRUCTURE_SCHEDULE = [
+  { milestone: 'Advance payment (upon signature of contract)', percent: '17.14', days: 0 },
+  { milestone: 'Upon completion of plinth beam or DPC', percent: '11.43', days: 15 },
+  { milestone: 'Upon completion of casting of 1st roof slab', percent: '22.86', days: 25 },
+  { milestone: 'Upon completion of brick work up to door beam level of first floor', percent: '17.14', days: 20 },
+  { milestone: 'Upon completion of casting of 2nd roof slab', percent: '22.86', days: 15 },
+  { milestone: 'Upon completion of casting of mumty roof slab', percent: '8.57', days: 15 },
 ];
 
-const GREY_COMMON = ['measure_method', 'measure_mumty', 'measure_tanks', 'measure_final', 'scope_general', 'scope_sub', 'scope_sup', 'scope_grey', 'excl_list', 'excl_change'];
-const CLOSING = ['pay_terms', 'time_grey', 'general_delay', 'general_material', 'general_other', 'end_notice', 'disputes', 'validity'];
+const FINISH_SCHEDULE = [
+  { milestone: 'Advance payment (upon signature of contract)', percent: '10', days: 0 },
+  { milestone: 'Upon completion of plinth beam or DPC', percent: '10', days: 15 },
+  { milestone: 'Upon completion of casting of 1st roof slab', percent: '15', days: 25 },
+  { milestone: 'Upon completion of brick work up to door beam level of first floor', percent: '10', days: 20 },
+  { milestone: 'Upon completion of casting of 2nd roof slab', percent: '15', days: 15 },
+  { milestone: 'Upon completion of casting of mumty roof slab', percent: '10', days: 15 },
+  { milestone: 'Upon completion of plaster work', percent: '10', days: null },
+  { milestone: '[Edit: finishing milestone]', percent: '10', days: null },
+  { milestone: 'Upon completion and handover', percent: '10', days: null },
+];
+
+const FLOORS = ['Ground Floor', 'First Floor', 'Mumty'];
+const TITLE = 'AGREEMENT FOR CONSTRUCTION OF HOUSE ON LABOUR RATE FOR RESIDENCE {{customer}}';
+const SHARED_SCOPE = ['scope_sub', 'scope_sup'];
+const CLOSING = ['client', 'general'];
 
 export const STARTER_TEMPLATES: StarterTemplate[] = [
   {
-    name: 'Grey structure (labour only)',
+    name: 'Grey structure (labour rate)',
     contractType: 'without_material',
     defaultRate: '520.00',
-    baseDescription: 'Civil works up to and including grey structure on the covered area of all floors including Mumty, measured outer face to outer face. Labour, tools, plywood shuttering, scaffolding and mixer by the contractor; all construction material by the client.',
+    baseDescription: 'Civil works up to grey structure, labour rate. All construction material by the client.',
     validityDays: 30,
-    paymentSchedule: GREY_SCHEDULE,
-    items: [{ key: 'ep' }],
-    clauses: ['value_labour', ...GREY_COMMON, 'client_labour', 'contractor_duties', 'contractor_defects', ...CLOSING],
-  },
-  {
-    name: 'Grey structure (with material)',
-    contractType: 'with_material',
-    defaultRate: null,
-    baseDescription: 'Civil works up to and including grey structure on the covered area of all floors including Mumty, measured outer face to outer face, including labour and construction material (cement, sand, crush, bricks, steel).',
-    validityDays: 15,
-    paymentSchedule: GREY_SCHEDULE,
+    paymentSchedule: STRUCTURE_SCHEDULE,
     items: [],
-    clauses: ['value_material', ...GREY_COMMON, 'client_material', 'contractor_duties', 'contractor_defects', ...CLOSING.filter((c) => c !== 'general_material')],
+    clauses: ['value_grey', 'excl_grey', 'extra_items', ...SHARED_SCOPE, 'scope_grey', ...CLOSING, 'time_grey', 'pay'],
+    floors: FLOORS,
+    documentKind: 'agreement',
+    documentTitle: TITLE,
   },
   {
-    name: 'Finishing work',
-    contractType: 'custom',
+    name: 'Red structure (labour rate)',
+    contractType: 'without_material',
     defaultRate: null,
-    baseDescription: 'Finishing works as listed below, as per the approved drawings and the finishes selected by the client.',
+    baseDescription: 'Civil works up to red structure, labour rate. Plaster and PCC are not included. All construction material by the client.',
     validityDays: 30,
-    paymentSchedule: [
-      { milestone: 'Advance on signing', percent: '30' },
-      { milestone: 'On 50% of finishing work', percent: '40' },
-      { milestone: 'On completion and handover', percent: '30' },
-    ],
-    items: [{ key: 'tile' }, { key: 'paint' }, { key: 'ceiling' }, { key: 'woodwork' }],
-    clauses: ['finish_scope', 'excl_change', 'contractor_defects', 'general_delay', 'general_other', 'end_notice', 'disputes', 'validity'],
+    paymentSchedule: STRUCTURE_SCHEDULE,
+    items: [],
+    clauses: ['value_red', 'excl_red', 'extra_items', ...SHARED_SCOPE, ...CLOSING, 'time_red', 'pay'],
+    floors: FLOORS,
+    documentKind: 'agreement',
+    documentTitle: TITLE,
   },
   {
-    name: 'Renovation',
-    contractType: 'custom',
+    name: 'Finishes (labour rate, everything included)',
+    contractType: 'without_material',
     defaultRate: null,
-    baseDescription: 'Renovation works limited to the items listed below.',
-    validityDays: 15,
-    paymentSchedule: [
-      { milestone: 'Advance on signing', percent: '50' },
-      { milestone: 'On completion', percent: '50' },
-    ],
+    baseDescription: 'Civil works up to grey structure and all finishing works, labour rate.',
+    validityDays: 30,
+    paymentSchedule: FINISH_SCHEDULE,
     items: [],
-    clauses: ['reno_scope', 'excl_change', 'general_delay', 'general_other', 'disputes', 'validity'],
+    clauses: ['value_finish', 'excl_finish', 'extra_finish', ...SHARED_SCOPE, 'scope_grey', 'scope_finish', ...CLOSING, 'time_finish', 'pay'],
+    floors: FLOORS,
+    documentKind: 'agreement',
+    documentTitle: `${TITLE} (WITH FINISHES)`,
   },
 ];

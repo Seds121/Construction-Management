@@ -14,7 +14,16 @@ export interface Brand {
   email: string | null;
   bankDetails: string | null;
   documentFooter: string | null;
+  /** Agreement wording for the company party; null falls back to name + address. */
+  agreementParty?: string | null;
+  signatoryName?: string | null;
+  signatoryCnic?: string | null;
+  signatoryPhone?: string | null;
 }
+
+/** Software credit printed on every document. */
+export const SEDS_CREDIT = 'seds.pk · 051-8449970';
+export const creditHtml = () => `<div class="seds-credit">Powered by ${esc(SEDS_CREDIT)}</div>`;
 
 const ESCAPES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 
@@ -60,6 +69,7 @@ const CSS = `
   .kv td:first-child { width: 38%; color: #52606d; }
   .note { color: #52606d; font-size: 11px; margin-top: 18px; line-height: 1.5; }
   .stamp { display: inline-block; padding: 2px 8px; border: 2px solid #b42318; color: #b42318; font-weight: 700; text-transform: uppercase; }
+  .seds-credit { margin-top: 8px; text-align: center; font-size: 9.5px; color: #7b8794; }
   footer { margin-top: 28px; border-top: 1px solid #d9e2ec; padding-top: 10px; color: #52606d; font-size: 10px; line-height: 1.5; }
 `;
 
@@ -73,6 +83,6 @@ export function layout(brand: Brand, title: string, body: string, opts: { showBa
 ${body}
 <footer>${opts.showBank && brand.bankDetails ? `<div><strong>Bank details:</strong> ${para(brand.bankDetails)}</div>` : ''}${
     brand.documentFooter ? `<div>${para(brand.documentFooter)}</div>` : ''
-  }</footer>
+  }${creditHtml()}</footer>
 </div></body></html>`;
 }

@@ -11,11 +11,11 @@ export default function CustomersPage() {
   const qc = useQueryClient();
   const [q, setQ] = useState('');
   const list = useQuery({ queryKey: ['customers', q], queryFn: () => api.customers.list({ q, limit: 100 }) });
-  const [form, setForm] = useState({ name: '', phone: '', address: '' });
+  const [form, setForm] = useState({ name: '', relation: '', cnic: '', phone: '', address: '' });
   const create = useMutation({
-    mutationFn: () => api.customers.create({ name: form.name, phone: form.phone || null, address: form.address || null }),
+    mutationFn: () => api.customers.create({ name: form.name, relation: form.relation || null, cnic: form.cnic || null, phone: form.phone || null, address: form.address || null }),
     onSuccess: () => {
-      setForm({ name: '', phone: '', address: '' });
+      setForm({ name: '', relation: '', cnic: '', phone: '', address: '' });
       void qc.invalidateQueries({ queryKey: ['customers'] });
     },
   });
@@ -58,6 +58,12 @@ export default function CustomersPage() {
             >
               <Field label="Name / contact" error={errs.name}>
                 <Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Mr. ABC" required />
+              </Field>
+              <Field label="S/o, D/o or W/o (optional)" hint="Printed in agreements, e.g. S/o Mr. Ahmed." error={errs.relation}>
+                <Input value={form.relation} onChange={(e) => setForm({ ...form, relation: e.target.value })} />
+              </Field>
+              <Field label="CNIC (optional)" hint="Printed in agreements." error={errs.cnic}>
+                <Input value={form.cnic} onChange={(e) => setForm({ ...form, cnic: e.target.value })} placeholder="00000-0000000-0" />
               </Field>
               <Field label="Phone" error={errs.phone}>
                 <Input value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />

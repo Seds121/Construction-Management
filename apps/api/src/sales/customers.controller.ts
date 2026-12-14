@@ -22,6 +22,8 @@ function toCustomer(c: typeof customer.$inferSelect): Customer {
     code: c.code,
     name: c.name,
     phone: c.phone,
+    relation: c.relation,
+    cnic: c.cnic,
     address: c.address,
     notes: c.notes,
     status: c.status,
@@ -93,7 +95,7 @@ export class CustomersController {
       const code = await nextDocumentNumber(tx, t.companyId, 'customer');
       const [row] = await tx
         .insert(customer)
-        .values({ companyId: t.companyId, code, name: input.name, phone: input.phone ?? null, address: input.address ?? null, notes: input.notes ?? null, createdBy: t.userId })
+        .values({ companyId: t.companyId, code, name: input.name, phone: input.phone ?? null, relation: input.relation ?? null, cnic: input.cnic ?? null, address: input.address ?? null, notes: input.notes ?? null, createdBy: t.userId })
         .returning();
       await audit(tx, t, 'customer.create', 'customer', row!.id, null, row);
       return toCustomer(row!);

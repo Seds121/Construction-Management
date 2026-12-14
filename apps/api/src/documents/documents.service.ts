@@ -34,6 +34,10 @@ export class DocumentsService implements OnApplicationShutdown {
         email: companyProfile.email,
         bankDetails: companyProfile.bankDetails,
         documentFooter: companyProfile.documentFooter,
+        agreementParty: companyProfile.agreementParty,
+        signatoryName: companyProfile.signatoryName,
+        signatoryCnic: companyProfile.signatoryCnic,
+        signatoryPhone: companyProfile.signatoryPhone,
       })
       .from(company)
       .leftJoin(companyProfile, eq(companyProfile.companyId, company.id))
@@ -68,7 +72,7 @@ export class DocumentsService implements OnApplicationShutdown {
     return this.browser;
   }
 
-  async pdf(html: string): Promise<Buffer> {
+  async pdf(html: string, opts: { pageNumbers?: boolean } = {}): Promise<Buffer> {
     let browser: Browser;
     try {
       browser = await this.launch();
@@ -80,6 +84,17 @@ export class DocumentsService implements OnApplicationShutdown {
     try {
       const page = await ctx.newPage();
       await page.setContent(html, { waitUntil: 'load' });
+      if (opts.pageNumbers) {
+        return await page.pdf({
+          format: 'A4',
+          printBackground: true,
+          displayHeaderFooter: true,
+          headerTemplate: '<span></span>',
+          footerTemplate:
+            '<div style="width:100%;font-size:8px;font-family:Arial,sans-serif;text-align:center;color:#333">Page <span class="pageNumber"></span> of <span class="totalPages"></span> &nbsp;·&nbsp; Powered by seds.pk · 051-8449970</div>',
+          margin: { top: '12mm', bottom: '16mm', left: '14mm', right: '14mm' },
+        });
+      }
       return await page.pdf({ format: 'A4', printBackground: true, margin: { top: '10mm', bottom: '12mm', left: '8mm', right: '8mm' } });
     } finally {
       await ctx.close();
@@ -87,7 +102,7 @@ export class DocumentsService implements OnApplicationShutdown {
   }
 
   /** Sends a document as PDF (default) or HTML. */
-  async send(res: Response, format: string | undefined, filename: string, html: string) {
+  async send(res: Response, format: string | undefined, filename: string, html: string, opts: { pageNumbers?: boolean } = {}) {
     const safe = filename.replace(/[^\w.-]+/g, '-');
     res.setHeader('cache-control', 'private, no-store');
     res.setHeader('x-content-type-options', 'nosniff');
@@ -97,7 +112,7 @@ export class DocumentsService implements OnApplicationShutdown {
       res.send(html);
       return;
     }
-    const pdf = await this.pdf(html);
+    const pdf = await this.pdf(html, opts);
     res.setHeader('content-type', 'application/pdf');
     res.setHeader('content-disposition', `inline; filename="${safe}.pdf"`);
     res.send(pdf);

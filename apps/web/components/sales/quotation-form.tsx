@@ -1,5 +1,5 @@
 'use client';
-import type { PaymentMilestone, Quotation, QuotationDraft, QuoteSection, QuoteSetup } from '@seds/contracts';
+import { type DocumentKind, type PaymentMilestone, type Quotation, type QuotationDraft, type QuoteSection, type QuoteSetup, SECTION_STYLE_LABELS } from '@seds/contracts';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { type FormEvent, useState } from 'react';
 import { Alert, Button, Card, Field, Input, Select, Textarea } from '@/components/ui';
@@ -15,7 +15,7 @@ function mergeClauses(sections: QuoteSection[], setup: QuoteSetup, clauseIds: st
     const s = next.find((x) => x.heading === c.section);
     if (s) {
       if (!s.body.includes(c.body)) s.body = `${s.body}\n${c.body}`;
-    } else next.push({ heading: c.section, body: c.body });
+    } else next.push({ heading: c.section, body: c.body, level: c.level, style: c.style });
   }
   return next;
 }
@@ -60,19 +60,30 @@ function SectionsEditor({ sections, onChange, setup }: { sections: QuoteSection[
               </Button>
             </>
           )}
-          <Button type="button" variant="secondary" onClick={() => onChange([...sections, { heading: '', body: '' }])}>
+          <Button type="button" variant="secondary" onClick={() => onChange([...sections, { heading: '', body: '', level: 1, style: 'paragraph' }])}>
             Add section
           </Button>
         </div>
       </div>
       <p className="mb-2 text-xs text-slate-500">
-        You can write {'{{rate}}'}, {'{{area}}'}, {'{{base_value}}'}, {'{{total}}'} or {'{{valid_until}}'}; the PDF fills them in from this quotation.
+        One line per point. You can write {'{{rate}}'}, {'{{area}}'}, {'{{base_value}}'}, {'{{total}}'}, {'{{customer}}'} or {'{{valid_until}}'}; the PDF fills them in. A line with only{' '}
+        {'{{value_table}}'}, {'{{payment_schedule}}'} or {'{{bank_details}}'} places that table there. Main headings are numbered 1, 2, 3 in the PDF.
       </p>
       {sections.map((s, i) => (
-        <div key={i} className="mb-3 rounded-md border border-slate-200 p-2">
-          <div className="mb-2 flex gap-2">
-            <span className="pt-2 text-sm text-slate-500">{i + 1}.</span>
+        <div key={i} className={`mb-3 rounded-md border border-slate-200 p-2 ${s.level === 2 ? 'ml-6' : ''}`}>
+          <div className="mb-2 grid gap-2 sm:grid-cols-[1fr_9rem_9rem_auto_auto_auto]">
             <Input placeholder="Heading" value={s.heading} onChange={(e) => set(i, { heading: e.target.value })} />
+            <Select aria-label="Heading level" value={s.level} onChange={(e) => set(i, { level: Number(e.target.value) === 2 ? 2 : 1 })}>
+              <option value={1}>Main heading</option>
+              <option value={2}>Sub heading</option>
+            </Select>
+            <Select aria-label="Text style" value={s.style} onChange={(e) => set(i, { style: e.target.value as QuoteSection['style'] })}>
+              {Object.entries(SECTION_STYLE_LABELS).map(([k, l]) => (
+                <option key={k} value={k}>
+                  {l}
+                </option>
+              ))}
+            </Select>
             <Button type="button" variant="secondary" onClick={() => move(i, -1)} aria-label="Move up">
               ↑
             </Button>
@@ -90,27 +101,98 @@ function SectionsEditor({ sections, onChange, setup }: { sections: QuoteSection[
   );
 }
 
-export function ScheduleEditor({ rows, onChange, error }: { rows: PaymentMilestone[]; onChange: (r: PaymentMilestone[]) => void; error?: string[] }) {
-  const total = rows.reduce((a, r) => a + (Number(r.percent) || 0), 0);
-  const set = (i: number, patch: Partial<PaymentMilestone>) => onChange(rows.map((r, j) => (j === i ? { ...r, ...patch } : r)));
+/** Floor-wise areas; the covered area is their sum. */
+function FloorsEditor({ floors, onChange, rate }: { floors: FloorRow[]; onChange: (f: FloorRow[]) => void; rate: string }) {
+  const set = (i: number, patch: Partial<FloorRow>) => onChange(floors.map((f, j) => (j === i ? { ...f, ...patch } : f)));
+  const sum = floors.reduce((a, f) => a + (Number(f.area) || 0), 0);
   return (
     <div>
       <div className="mb-2 flex items-center justify-between">
-        <span className="text-sm font-medium text-slate-700">Payment schedule (% of the main work value)</span>
-        <Button type="button" variant="secondary" onClick={() => onChange([...rows, { milestone: '', percent: '' }])}>
-          Add milestone
+        <span className="text-sm font-medium text-slate-700">Area by floor (sq. ft.)</span>
+        <Button type="button" variant="secondary" onClick={() => onChange([...floors, { description: '', area: '' }])}>
+          Add floor
         </Button>
       </div>
-      {rows.map((r, i) => (
-        <div key={i} className="mb-2 grid gap-2 sm:grid-cols-[4fr_1fr_auto]">
-          <Input placeholder="Milestone" value={r.milestone} onChange={(e) => set(i, { milestone: e.target.value })} />
-          <Input inputMode="decimal" placeholder="%" value={r.percent} onChange={(e) => set(i, { percent: e.target.value })} />
-          <Button type="button" variant="secondary" onClick={() => onChange(rows.filter((_, j) => j !== i))}>
+      {floors.map((f, i) => (
+        <div key={i} className="mb-2 grid gap-2 sm:grid-cols-[3fr_2fr_auto]">
+          <Input placeholder="Floor" value={f.description} onChange={(e) => set(i, { description: e.target.value })} />
+          <Input inputMode="decimal" placeholder="Area sq. ft." value={f.area} onChange={(e) => set(i, { area: e.target.value })} />
+          <Button type="button" variant="secondary" onClick={() => onChange(floors.filter((_, j) => j !== i))}>
             Remove
           </Button>
         </div>
       ))}
-      {rows.length > 0 && <p className={`text-xs ${Math.round(total * 100) === 10000 ? 'text-slate-500' : 'text-red-600'}`}>Total {total}% (must be 100%)</p>}
+      <p className="text-xs text-slate-500">
+        {floors.length ? `Total covered area ${sum.toLocaleString('en-PK')} sq. ft.${rate ? ` at Rs. ${rate} per sq. ft.` : ''}` : 'No floors: the single covered area above is used.'}
+      </p>
+    </div>
+  );
+}
+
+type FloorRow = { description: string; area: string };
+
+export function ScheduleEditor({ rows, onChange, error }: { rows: PaymentMilestone[]; onChange: (r: PaymentMilestone[]) => void; error?: string[] }) {
+  const byAmount = rows.length > 0 && rows.every((r) => !!r.amount);
+  const [mode, setMode] = useState<'percent' | 'amount'>(byAmount ? 'amount' : 'percent');
+  const total = rows.reduce((a, r) => a + (Number(mode === 'amount' ? r.amount : r.percent) || 0), 0);
+  const set = (i: number, patch: Partial<PaymentMilestone>) => onChange(rows.map((r, j) => (j === i ? { ...r, ...patch } : r)));
+  const switchMode = (m: 'percent' | 'amount') => {
+    setMode(m);
+    onChange(rows.map((r) => ({ milestone: r.milestone, days: r.days ?? null, ...(m === 'amount' ? { amount: '' } : { percent: '' }) })));
+  };
+  let elapsed = 0;
+  return (
+    <div>
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+        <span className="text-sm font-medium text-slate-700">Payment schedule</span>
+        <div className="flex gap-2">
+          <Select className="w-52" aria-label="Schedule by" value={mode} onChange={(e) => switchMode(e.target.value as 'percent' | 'amount')}>
+            <option value="percent">By % of the main work value</option>
+            <option value="amount">By fixed amounts (Rs.)</option>
+          </Select>
+          <Button type="button" variant="secondary" onClick={() => onChange([...rows, { milestone: '', days: null, ...(mode === 'amount' ? { amount: '' } : { percent: '' }) }])}>
+            Add milestone
+          </Button>
+        </div>
+      </div>
+      {rows.length > 0 && (
+        <div className="mb-1 hidden gap-2 text-xs text-slate-500 sm:grid sm:grid-cols-[4fr_1.4fr_1fr_1fr_auto]">
+          <span>Milestone</span>
+          <span>{mode === 'amount' ? 'Amount (Rs.)' : '%'}</span>
+          <span>Est. days</span>
+          <span>Time line</span>
+          <span className="w-20" />
+        </div>
+      )}
+      {rows.map((r, i) => {
+        if (r.days !== null && r.days !== undefined) elapsed += r.days;
+        return (
+          <div key={i} className="mb-2 grid gap-2 sm:grid-cols-[4fr_1.4fr_1fr_1fr_auto]">
+            <Input placeholder="Milestone" value={r.milestone} onChange={(e) => set(i, { milestone: e.target.value })} />
+            {mode === 'amount' ? (
+              <Input inputMode="decimal" placeholder="Amount" value={r.amount ?? ''} onChange={(e) => set(i, { amount: e.target.value })} />
+            ) : (
+              <Input inputMode="decimal" placeholder="%" value={r.percent ?? ''} onChange={(e) => set(i, { percent: e.target.value })} />
+            )}
+            <Input
+              inputMode="numeric"
+              placeholder="Days"
+              value={r.days ?? ''}
+              onChange={(e) => set(i, { days: e.target.value.trim() === '' ? null : Math.max(0, Math.floor(Number(e.target.value) || 0)) })}
+            />
+            <span className="self-center text-sm text-slate-500">{r.days === null || r.days === undefined ? '' : elapsed === 0 ? 'To' : `To+${elapsed} days`}</span>
+            <Button type="button" variant="secondary" onClick={() => onChange(rows.filter((_, j) => j !== i))}>
+              Remove
+            </Button>
+          </div>
+        );
+      })}
+      {rows.length > 0 &&
+        (mode === 'amount' ? (
+          <p className="text-xs text-slate-500">Total Rs. {total.toLocaleString('en-PK')} (must equal the main work value)</p>
+        ) : (
+          <p className={`text-xs ${Math.round(total * 100) === 10000 ? 'text-slate-500' : 'text-red-600'}`}>Total {Math.round(total * 100) / 100}% (must be 100%)</p>
+        ))}
       {error && <p className="text-xs text-red-600">{error[0]}</p>}
     </div>
   );
@@ -125,7 +207,13 @@ export function QuotationForm({ initial, customerId: presetCustomer, onSaved }: 
   const [terms, setTerms] = useState(initial?.terms ?? '');
   const [baseDescription, setBaseDescription] = useState(initial?.baseDescription ?? '');
   const [sections, setSections] = useState<QuoteSection[]>(initial?.sections ?? []);
-  const [schedule, setSchedule] = useState<PaymentMilestone[]>(initial?.paymentSchedule.map(({ milestone, percent }) => ({ milestone, percent })) ?? []);
+  // The schedule comes back with both percent and amount; keep the one that was entered.
+  const [schedule, setSchedule] = useState<PaymentMilestone[]>(
+    initial?.paymentSchedule.map(({ milestone, percent, amount, days }) => (initial.scheduleBy === 'amount' ? { milestone, amount, days } : { milestone, percent, days })) ?? [],
+  );
+  const [floors, setFloors] = useState<FloorRow[]>(initial?.floors.map((f) => ({ description: f.description, area: f.area.replace(/\.00$/, '') })) ?? []);
+  const [documentKind, setDocumentKind] = useState<DocumentKind>(initial?.documentKind ?? 'quotation');
+  const [documentTitle, setDocumentTitle] = useState(initial?.documentTitle ?? '');
   const [templateId, setTemplateId] = useState<string | null>(initial?.templateId ?? null);
   const [pickTemplate, setPickTemplate] = useState('');
   const [pickItem, setPickItem] = useState('');
@@ -164,6 +252,9 @@ export function QuotationForm({ initial, customerId: presetCustomer, onSaved }: 
     setBaseDescription(d.baseDescription ?? '');
     setSections(d.sections);
     setSchedule(d.paymentSchedule);
+    setFloors(d.floors);
+    setDocumentKind(d.documentKind);
+    setDocumentTitle(d.documentTitle ?? '');
     if (d.validUntil) setValidUntil(d.validUntil);
     setTemplateId(d.templateId);
     setNotes({ summary, warnings: d.warnings });
@@ -202,14 +293,20 @@ export function QuotationForm({ initial, customerId: presetCustomer, onSaved }: 
         sections,
         paymentSchedule: schedule,
         templateId,
+        documentKind,
+        documentTitle: documentTitle.trim() || null,
         ...valuePayload(value),
+        // Floors with an area set the covered area; empty floor rows are left out.
+        ...(useFloors ? { floors: filledFloors, coveredArea: null } : { floors: [] }),
       };
       return initial ? api.quotations.update(initial.id, body) : api.quotations.create(body);
     },
     onSuccess: onSaved,
   });
   const errs = fieldErrors(save.error);
-  const total = previewTotal(value);
+  const filledFloors = floors.filter((f) => f.area.trim()).map((f) => ({ description: f.description.trim() || 'Floor', area: f.area.trim() }));
+  const useFloors = isArea(value.contractType) && filledFloors.length > 0;
+  const total = previewTotal(value, useFloors ? filledFloors : undefined);
   const activeTemplates = setup.data?.templates.filter((t) => t.status === 'active') ?? [];
   const activeItems = setup.data?.items.filter((i) => i.status === 'active') ?? [];
 
@@ -286,10 +383,22 @@ export function QuotationForm({ initial, customerId: presetCustomer, onSaved }: 
               <Input value={location} onChange={(e) => setLocation(e.target.value)} placeholder="Plot # 50, DHA Phase 6" required />
             </Field>
           </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Print as" hint="An agreement adds the parties paragraph, witnesses and signatures like your signed agreements.">
+              <Select value={documentKind} onChange={(e) => setDocumentKind(e.target.value as DocumentKind)}>
+                <option value="quotation">Quotation</option>
+                <option value="agreement">Agreement</option>
+              </Select>
+            </Field>
+            <Field label="Document title" hint="May use {{customer}}. Leave empty for the standard title." error={errs.documentTitle}>
+              <Input value={documentTitle} onChange={(e) => setDocumentTitle(e.target.value)} placeholder="AGREEMENT FOR CONSTRUCTION OF HOUSE ON LABOUR RATE FOR RESIDENCE {{customer}}" />
+            </Field>
+          </div>
           <ValueFields
             value={value}
             onChange={setValue}
             errors={errs}
+            hideArea={useFloors}
             detailed
             linesTitle="Work items and separate charges"
             addLine={
@@ -311,6 +420,8 @@ export function QuotationForm({ initial, customerId: presetCustomer, onSaved }: 
               )
             }
           />
+          {isArea(value.contractType) && <FloorsEditor floors={floors} onChange={setFloors} rate={value.rate} />}
+          {errs.floors && <p className="text-xs text-red-600">{errs.floors[0]}</p>}
           <Field label="Description of the main work" hint="Shown under the main item in the bill of quantities." error={errs.baseDescription}>
             <Textarea rows={3} value={baseDescription} onChange={(e) => setBaseDescription(e.target.value)} />
           </Field>

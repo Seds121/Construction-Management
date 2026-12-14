@@ -1,10 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { ComposeQuotationInput, type QuotationDraft, type QuoteClause, type QuoteItem, type QuoteSetup, type QuoteTemplate, type ServiceLineInput } from '@seds/contracts';
-import { quoteClause, quoteItem, quoteItemClause, quoteTemplate, quoteTemplateClause, quoteTemplateItem, type Tx } from '@seds/db';
-import { and, asc, count, eq } from 'drizzle-orm';
+import { companyProfile, quoteClause, quoteItem, quoteItemClause, quoteTemplate, quoteTemplateClause, quoteTemplateItem, type Tx } from '@seds/db';
+import { and, asc, count, eq, inArray } from 'drizzle-orm';
 import type { z } from 'zod';
 import { notFound } from '../common/errors';
-import { STARTER_CLAUSES, STARTER_ITEMS, STARTER_TEMPLATES } from './quote-starter';
+import { STARTER_CLAUSES, STARTER_ITEMS, STARTER_TEMPLATES, STARTER_VERSION, V1_TEMPLATE_NAMES } from './quote-starter';
 
 type ComposeInput = z.output<typeof ComposeQuotationInput>;
 
@@ -14,6 +14,10 @@ const addDays = (days: number) => {
   return d.toISOString().slice(0, 10);
 };
 
+/** True when a composed draft still holds "[Edit: …]" lines the user must fill in. */
+const placeholders = (sections: { parts: string[] }[], schedule: { milestone: string }[]) =>
+  sections.some((s) => s.parts.some((p) => p.includes('[Edit:'))) || schedule.some((m) => m.milestone.includes('[Edit:'));
+
 /**
  * Quotation catalog, clause library and templates. Composing a draft only
  * copies company data into the quotation form; it never invents figures and
@@ -21,33 +25,46 @@ const addDays = (days: number) => {
  */
 @Injectable()
 export class QuoteSetupService {
-  /** Gives a company the starter pack the first time it opens quotation setup. */
+  /**
+   * Gives a company the starter pack the first time it opens quotation setup,
+   * and moves companies on an older pack to the current one. Existing clauses,
+   * items and templates are never changed; superseded starter templates are archived.
+   */
   async ensureStarter(tx: Tx, companyId: string) {
+    const [p] = await tx.select({ v: companyProfile.quoteStarterVersion }).from(companyProfile).where(eq(companyProfile.companyId, companyId));
+    if ((p?.v ?? 0) >= STARTER_VERSION) return;
     const [i] = await tx.select({ n: count() }).from(quoteItem).where(eq(quoteItem.companyId, companyId));
-    const [c] = await tx.select({ n: count() }).from(quoteClause).where(eq(quoteClause.companyId, companyId));
     const [tp] = await tx.select({ n: count() }).from(quoteTemplate).where(eq(quoteTemplate.companyId, companyId));
-    if ((i?.n ?? 0) + (c?.n ?? 0) + (tp?.n ?? 0) > 0) return;
+    const fresh = (i?.n ?? 0) === 0 && (tp?.n ?? 0) === 0;
 
     const clauseIds = new Map<string, string>();
     for (const [n, cl] of STARTER_CLAUSES.entries()) {
       const [row] = await tx
         .insert(quoteClause)
-        .values({ companyId, section: cl.section, title: cl.title, body: cl.body, sort: (n + 1) * 10 })
+        .values({ companyId, section: cl.section, title: cl.title, body: cl.body, level: cl.level ?? 1, style: cl.style ?? 'paragraph', sort: (n + 1) * 10 })
         .onConflictDoNothing()
         .returning({ id: quoteClause.id });
-      if (row) clauseIds.set(cl.key, row.id);
+      const id =
+        row?.id ??
+        (await tx
+          .select({ id: quoteClause.id })
+          .from(quoteClause)
+          .where(and(eq(quoteClause.companyId, companyId), eq(quoteClause.section, cl.section), eq(quoteClause.title, cl.title))))[0]?.id;
+      if (id) clauseIds.set(cl.key, id);
     }
     const itemIds = new Map<string, string>();
-    for (const it of STARTER_ITEMS) {
-      const [row] = await tx
-        .insert(quoteItem)
-        .values({ companyId, name: it.name, kind: it.kind, unit: it.unit, calcType: it.calcType, defaultRate: it.defaultRate, details: it.details })
-        .onConflictDoNothing()
-        .returning({ id: quoteItem.id });
-      if (!row) continue;
-      itemIds.set(it.key, row.id);
-      const links = (it.clauses ?? []).map((k) => clauseIds.get(k)).filter((x): x is string => !!x);
-      if (links.length) await tx.insert(quoteItemClause).values(links.map((clauseId) => ({ companyId, itemId: row.id, clauseId }))).onConflictDoNothing();
+    if ((i?.n ?? 0) === 0) {
+      for (const it of STARTER_ITEMS) {
+        const [row] = await tx
+          .insert(quoteItem)
+          .values({ companyId, name: it.name, kind: it.kind, unit: it.unit, calcType: it.calcType, defaultRate: it.defaultRate, details: it.details })
+          .onConflictDoNothing()
+          .returning({ id: quoteItem.id });
+        if (!row) continue;
+        itemIds.set(it.key, row.id);
+        const links = (it.clauses ?? []).map((k) => clauseIds.get(k)).filter((x): x is string => !!x);
+        if (links.length) await tx.insert(quoteItemClause).values(links.map((clauseId) => ({ companyId, itemId: row.id, clauseId }))).onConflictDoNothing();
+      }
     }
     for (const tpl of STARTER_TEMPLATES) {
       const [row] = await tx
@@ -60,6 +77,9 @@ export class QuoteSetupService {
           baseDescription: tpl.baseDescription,
           validityDays: tpl.validityDays,
           paymentSchedule: tpl.paymentSchedule,
+          floors: tpl.floors,
+          documentKind: tpl.documentKind,
+          documentTitle: tpl.documentTitle,
         })
         .onConflictDoNothing()
         .returning({ id: quoteTemplate.id });
@@ -69,6 +89,16 @@ export class QuoteSetupService {
       const clauses = tpl.clauses.map((k, n) => ({ clauseId: clauseIds.get(k), sort: n })).filter((x): x is { clauseId: string; sort: number } => !!x.clauseId);
       if (clauses.length) await tx.insert(quoteTemplateClause).values(clauses.map((x) => ({ ...x, companyId, templateId: row.id }))).onConflictDoNothing();
     }
+    if (!fresh) {
+      await tx
+        .update(quoteTemplate)
+        .set({ status: 'archived', updatedAt: new Date() })
+        .where(and(eq(quoteTemplate.companyId, companyId), inArray(quoteTemplate.name, V1_TEMPLATE_NAMES)));
+    }
+    await tx
+      .insert(companyProfile)
+      .values({ companyId, quoteStarterVersion: STARTER_VERSION })
+      .onConflictDoUpdate({ target: companyProfile.companyId, set: { quoteStarterVersion: STARTER_VERSION } });
   }
 
   async items(tx: Tx, companyId: string): Promise<QuoteItem[]> {
@@ -89,7 +119,7 @@ export class QuoteSetupService {
 
   async clauses(tx: Tx, companyId: string): Promise<QuoteClause[]> {
     const rows = await tx.select().from(quoteClause).where(eq(quoteClause.companyId, companyId)).orderBy(asc(quoteClause.sort), asc(quoteClause.title));
-    return rows.map((r) => ({ id: r.id, section: r.section, title: r.title, body: r.body, sort: r.sort, status: r.status }));
+    return rows.map((r) => ({ id: r.id, section: r.section, title: r.title, body: r.body, level: r.level === 2 ? 2 : 1, style: r.style, sort: r.sort, status: r.status }));
   }
 
   async templates(tx: Tx, companyId: string): Promise<QuoteTemplate[]> {
@@ -104,6 +134,9 @@ export class QuoteSetupService {
       baseDescription: r.baseDescription,
       validityDays: r.validityDays,
       paymentSchedule: r.paymentSchedule,
+      floors: r.floors,
+      documentKind: r.documentKind,
+      documentTitle: r.documentTitle,
       items: items.filter((i) => i.templateId === r.id).map((i) => ({ itemId: i.itemId, qty: i.qty })),
       clauseIds: clauses.filter((c) => c.templateId === r.id).map((c) => c.clauseId),
       status: r.status,
@@ -181,7 +214,7 @@ export class QuoteSetupService {
     clauseOrder.push(...input.clauseIds);
 
     // Group the chosen clauses into sections, in the order sections first appear.
-    const sections: { heading: string; parts: string[] }[] = [];
+    const sections: { heading: string; level: 1 | 2; style: QuoteClause['style']; parts: string[] }[] = [];
     const used = new Set<string>();
     for (const id of clauseOrder) {
       if (used.has(id)) continue;
@@ -189,7 +222,7 @@ export class QuoteSetupService {
       const c = clauses.get(id);
       if (!c || c.status !== 'active') continue;
       let s = sections.find((x) => x.heading === c.section);
-      if (!s) sections.push((s = { heading: c.section, parts: [] }));
+      if (!s) sections.push((s = { heading: c.section, level: c.level, style: c.style, parts: [] }));
       s.parts.push(c.body);
     }
 
@@ -197,7 +230,9 @@ export class QuoteSetupService {
     const isArea = contractType === 'without_material' || contractType === 'with_material';
     const rate = isArea ? (input.rate ?? template?.defaultRate ?? null) : null;
     const coveredArea = isArea ? (input.coveredArea ?? null) : null;
-    if (isArea && !coveredArea) warnings.push('Enter the covered area');
+    const floors = isArea ? (template?.floors ?? []).map((description) => ({ description, area: '' })) : [];
+    if (floors.length) warnings.push('Enter the area of each floor, or clear the floors to quote one covered area');
+    else if (isArea && !coveredArea) warnings.push('Enter the covered area');
     if (isArea && !rate) warnings.push('Enter the rate per sq. ft.');
     if (contractType === 'fixed') warnings.push('Enter the contract price');
 
@@ -208,11 +243,14 @@ export class QuoteSetupService {
       baseValue: null,
       baseDescription: template?.baseDescription ?? null,
       services,
-      sections: sections.map((s) => ({ heading: s.heading, body: s.parts.join('\n') })),
+      sections: sections.map((s) => ({ heading: s.heading, level: s.level, style: s.style, body: s.parts.join('\n') })),
       paymentSchedule: template?.paymentSchedule ?? [],
+      floors,
+      documentKind: template?.documentKind ?? 'quotation',
+      documentTitle: template?.documentTitle ?? null,
       validUntil: template?.validityDays ? addDays(template.validityDays) : null,
       templateId: template?.id ?? null,
-      warnings: [...new Set(warnings)],
+      warnings: [...new Set([...warnings, ...(placeholders(sections, template?.paymentSchedule ?? []) ? ['Fill in the lines marked [Edit: …] before sending'] : [])])],
     };
   }
 }

@@ -12,7 +12,7 @@ const SWATCHES = ['#2563eb', '#4f46e5', '#7c3aed', '#0d9488', '#15803d', '#c2410
 export default function ProfilePage() {
   const qc = useQueryClient();
   const { data: profile, isLoading } = useQuery({ queryKey: ['profile'], queryFn: api.company.profile });
-  const [form, setForm] = useState({ address: '', phones: '', email: '', bankDetails: '', documentFooter: '', quotationTerms: '', aiQuotationEnabled: false });
+  const [form, setForm] = useState({ address: '', phones: '', email: '', bankDetails: '', documentFooter: '', quotationTerms: '', aiQuotationEnabled: false, agreementParty: '', signatoryName: '', signatoryCnic: '', signatoryPhone: '' });
   const [saved, setSaved] = useState(false);
 
   useEffect(() => {
@@ -25,6 +25,10 @@ export default function ProfilePage() {
         documentFooter: profile.documentFooter ?? '',
         quotationTerms: profile.quotationTerms ?? '',
         aiQuotationEnabled: profile.aiQuotationEnabled,
+        agreementParty: profile.agreementParty ?? '',
+        signatoryName: profile.signatoryName ?? '',
+        signatoryCnic: profile.signatoryCnic ?? '',
+        signatoryPhone: profile.signatoryPhone ?? '',
       });
     }
   }, [profile]);
@@ -44,6 +48,10 @@ export default function ProfilePage() {
         documentFooter: form.documentFooter || null,
         quotationTerms: form.quotationTerms || null,
         aiQuotationEnabled: form.aiQuotationEnabled,
+        agreementParty: form.agreementParty || null,
+        signatoryName: form.signatoryName || null,
+        signatoryCnic: form.signatoryCnic || null,
+        signatoryPhone: form.signatoryPhone || null,
       }),
     onSuccess: (p) => {
       refresh(p);
@@ -135,12 +143,30 @@ export default function ProfilePage() {
             <Field label="Email" error={errs.email}>
               <Input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
             </Field>
-            <Field label="Bank details (optional)" error={errs.bankDetails}>
-              <Textarea rows={2} value={form.bankDetails} onChange={(e) => setForm({ ...form, bankDetails: e.target.value })} />
+            <Field label="Bank details (optional)" hint="One per line, e.g. Account Title: …, Account No: …, Bank: …" error={errs.bankDetails}>
+              <Textarea rows={3} value={form.bankDetails} onChange={(e) => setForm({ ...form, bankDetails: e.target.value })} />
             </Field>
             <Field label="Document footer (optional)" error={errs.documentFooter}>
               <Textarea rows={2} value={form.documentFooter} onChange={(e) => setForm({ ...form, documentFooter: e.target.value })} />
             </Field>
+            <Field
+              label="Company party in agreements (optional)"
+              hint="How your company is named in agreements, e.g. “ABC Builders headed by Mr. … having address …”. Empty uses your name and address."
+              error={errs.agreementParty}
+            >
+              <Textarea rows={2} value={form.agreementParty} onChange={(e) => setForm({ ...form, agreementParty: e.target.value })} />
+            </Field>
+            <div className="grid gap-4 sm:grid-cols-3">
+              <Field label="Signatory name" error={errs.signatoryName}>
+                <Input value={form.signatoryName} onChange={(e) => setForm({ ...form, signatoryName: e.target.value })} />
+              </Field>
+              <Field label="Signatory CNIC" error={errs.signatoryCnic}>
+                <Input value={form.signatoryCnic} onChange={(e) => setForm({ ...form, signatoryCnic: e.target.value })} />
+              </Field>
+              <Field label="Signatory phone" error={errs.signatoryPhone}>
+                <Input value={form.signatoryPhone} onChange={(e) => setForm({ ...form, signatoryPhone: e.target.value })} />
+              </Field>
+            </div>
             <Field label="Standard quotation terms (optional)" hint="Printed on new quotations; staff can change them per quotation." error={errs.quotationTerms}>
               <Textarea rows={4} value={form.quotationTerms} onChange={(e) => setForm({ ...form, quotationTerms: e.target.value })} />
             </Field>
