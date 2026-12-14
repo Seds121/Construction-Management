@@ -77,12 +77,12 @@ export default function ProjectPage() {
               </Link>
             )}
             {fin && can('report.export') && (
-              <a className="rounded-md border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium" href={api.url(api.reports.exportPath('project-costs', 'pdf', { projectId: p.id }))} target="_blank" rel="noreferrer">
+              <a className="rounded-md border border-slate-300 bg-surface px-3.5 py-2 text-sm font-medium" href={api.url(api.reports.exportPath('project-costs', 'pdf', { projectId: p.id }))} target="_blank" rel="noreferrer">
                 Project cost report
               </a>
             )}
             {can('party.read_balance') && c && (
-              <a className="rounded-md border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium" href={api.url(api.customers.statementPath(p.customer.id, p.id))} target="_blank" rel="noreferrer">
+              <a className="rounded-md border border-slate-300 bg-surface px-3.5 py-2 text-sm font-medium" href={api.url(api.customers.statementPath(p.customer.id, p.id))} target="_blank" rel="noreferrer">
                 Client statement PDF
               </a>
             )}

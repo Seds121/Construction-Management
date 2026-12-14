@@ -23,7 +23,7 @@ export default function ExpensePage() {
         title={`Expense ${e.number}`}
         subtitle={`${e.category.name} · ${e.project ? e.project.name : 'Company overhead'}`}
         actions={
-          <a className="rounded-md border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium" href={api.url(api.expenses.documentPath(e.id))} target="_blank" rel="noreferrer">
+          <a className="rounded-md border border-slate-300 bg-surface px-3.5 py-2 text-sm font-medium" href={api.url(api.expenses.documentPath(e.id))} target="_blank" rel="noreferrer">
             Voucher PDF
           </a>
         }

@@ -5,6 +5,10 @@ import { type FormEvent, useEffect, useState } from 'react';
 import { Alert, Button, Card, Field, Input, PageHeader, Spinner, Textarea } from '@/components/ui';
 import { api, errorMessage, fieldErrors } from '@/lib/api';
 
+const DEFAULT_BRAND = '#2563eb';
+/** Suggested accents: all dark enough for white text on buttons. */
+const SWATCHES = ['#2563eb', '#4f46e5', '#7c3aed', '#0d9488', '#15803d', '#c2410c', '#be123c', '#334155'];
+
 export default function ProfilePage() {
   const qc = useQueryClient();
   const { data: profile, isLoading } = useQuery({ queryKey: ['profile'], queryFn: api.company.profile });
@@ -44,6 +48,9 @@ export default function ProfilePage() {
       setSaved(true);
     },
   });
+  const [color, setColor] = useState(DEFAULT_BRAND);
+  useEffect(() => setColor(profile?.brandColor ?? DEFAULT_BRAND), [profile?.brandColor]);
+  const brand = useMutation({ mutationFn: (c: string | null) => api.company.updateProfile({ brandColor: c }), onSuccess: refresh });
   const logo = useMutation({ mutationFn: (f: File) => api.company.uploadLogo(f, f.name), onSuccess: refresh });
 
   if (isLoading || !profile) return <Spinner />;
@@ -63,9 +70,9 @@ export default function ProfilePage() {
           <div className="flex flex-col items-center gap-4">
             {profile.logoUrl ? (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={profile.logoUrl} alt={`${profile.name} logo`} className="h-28 w-28 rounded object-contain" />
+              <img src={profile.logoUrl} alt={`${profile.name} logo`} className="size-28 rounded-2xl border border-slate-200 bg-white object-contain p-2" />
             ) : (
-              <div className="flex h-28 w-28 items-center justify-center rounded bg-slate-100 text-sm text-slate-500">No logo</div>
+              <div className="flex size-28 items-center justify-center rounded-2xl bg-slate-100 text-sm text-slate-500">No logo</div>
             )}
             <label className="cursor-pointer text-sm font-medium text-brand-700">
               Upload PNG, JPEG or WebP (max 2 MB)
@@ -74,7 +81,46 @@ export default function ProfilePage() {
             {logo.error && <Alert>{errorMessage(logo.error)}</Alert>}
           </div>
         </Card>
-        <Card title={`${profile.name} (${profile.code})`} className="lg:col-span-2">
+        <Card title="Brand colour">
+          <p className="mb-4 text-sm text-slate-500">Used for buttons, links and highlights across the web and mobile apps for everyone in your company.</p>
+          <div className="flex flex-wrap gap-2.5" role="radiogroup" aria-label="Suggested colours">
+            {SWATCHES.map((c) => (
+              <button
+                key={c}
+                type="button"
+                role="radio"
+                aria-checked={color === c}
+                aria-label={c}
+                onClick={() => setColor(c)}
+                className={`size-9 rounded-full ring-offset-2 ring-offset-surface transition ${color === c ? 'ring-2 ring-slate-900' : 'hover:scale-110'}`}
+                style={{ background: c }}
+              />
+            ))}
+          </div>
+          <div className="mt-4 flex items-center gap-3">
+            <label className="flex items-center gap-2 text-sm text-slate-600">
+              Custom
+              <input type="color" value={color} onChange={(e) => setColor(e.target.value)} className="h-9 w-12 cursor-pointer rounded-lg border border-slate-200 bg-surface p-1" />
+            </label>
+            <span className="font-mono text-xs text-slate-500">{color}</span>
+          </div>
+          <div className="mt-5 flex flex-wrap gap-2">
+            <Button type="button" disabled={brand.isPending || color === (profile.brandColor ?? DEFAULT_BRAND)} onClick={() => brand.mutate(color === DEFAULT_BRAND ? null : color)}>
+              Save colour
+            </Button>
+            {profile.brandColor && (
+              <Button type="button" variant="secondary" disabled={brand.isPending} onClick={() => brand.mutate(null)}>
+                Reset to default
+              </Button>
+            )}
+          </div>
+          {brand.error && (
+            <div className="mt-3">
+              <Alert>{errorMessage(brand.error)}</Alert>
+            </div>
+          )}
+        </Card>
+        <Card title={`${profile.name} (${profile.code})`} className="lg:col-span-2 lg:row-span-2 lg:col-start-2 lg:row-start-1">
           <form onSubmit={submit} className="space-y-4">
             {save.error && <Alert>{errorMessage(save.error)}</Alert>}
             {saved && <Alert tone="success">Saved.</Alert>}

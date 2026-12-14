@@ -5,12 +5,12 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import * as ImagePicker from 'expo-image-picker';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { Button, Choice, Field, Label } from '@/components/ui';
+import { Alert, Text } from 'react-native';
+import { FormScreen, Muted, SavedScreen } from '@/components/form';
+import { Button, Card, Choice, Field, Label } from '@/components/ui';
 import { api, errorMessage } from '@/lib/api';
 import { sharePdf } from '@/lib/documents';
-import { colors } from '@/theme';
+import { useColors } from '@/theme';
 
 type Photo = { uri: string; name: string; type: string };
 
@@ -64,76 +64,64 @@ export default function ReceiptForm() {
     if (a) setPhoto({ uri: a.uri, name: a.fileName ?? 'receipt.jpg', type: a.mimeType ?? 'image/jpeg' });
   }
 
+  const c = useColors();
+
   if (saved) {
     return (
-      <SafeAreaView style={s.safe}>
-        <View style={s.pad}>
-          <Text style={s.h1}>Receipt {saved.number}</Text>
-          <Text style={s.muted}>
-            {formatPKR(saved.amount)} from {saved.customer.name} for {saved.project.name}
-          </Text>
-          <Button title="Share receipt PDF" onPress={() => sharePdf(api.receipts.documentPath(saved.id), saved.number).catch((e) => Alert.alert('Could not share', errorMessage(e)))} />
-          <Button
-            variant="secondary"
-            title="Record another payment"
-            onPress={() => {
-              setSaved(null);
-              setAmount('');
-              setReference('');
-              setPhoto(null);
-              setStageId('');
-              setKey(newIdempotencyKey());
-            }}
-          />
-          <Button variant="secondary" title="Done" onPress={() => router.back()} />
-        </View>
-      </SafeAreaView>
+      <SavedScreen
+        title={`Receipt ${saved.number}`}
+        lines={[`${formatPKR(saved.amount)} from ${saved.customer.name} for ${saved.project.name}`]}
+        onAnother={() => {
+          setSaved(null);
+          setAmount('');
+          setReference('');
+          setPhoto(null);
+          setStageId('');
+          setKey(newIdempotencyKey());
+        }}
+      >
+        <Button icon="share" title="Share receipt PDF" onPress={() => sharePdf(api.receipts.documentPath(saved.id), saved.number).catch((e) => Alert.alert('Could not share', errorMessage(e)))} />
+      </SavedScreen>
     );
   }
 
   return (
-    <SafeAreaView style={s.safe}>
-      <ScrollView contentContainerStyle={s.pad} keyboardShouldPersistTaps="handled">
-        <Text style={s.h1}>Client payment</Text>
-        <Label>Project</Label>
-        <Choice
-          options={(projects.data ?? []).map((p) => ({ value: p.id, label: `${p.name} · ${p.customerName}` }))}
-          value={projectId}
-          onChange={(v) => {
-            setProjectId(v);
-            setStageId('');
-          }}
-        />
-        {!!projectId && (
-          <>
-            <Label>Payment stage</Label>
-            <Choice options={[{ value: '', label: 'Advance' }, ...(stages.data ?? []).map((st) => ({ value: st.id, label: st.name }))]} value={stageId} onChange={setStageId} />
-          </>
-        )}
-        <Field label="Amount (PKR)" keyboardType="decimal-pad" value={amount} onChangeText={setAmount} placeholder="250000" />
-        <Field label="Date (YYYY-MM-DD)" value={date} onChangeText={setDate} />
-        <Label>Method</Label>
-        <Choice
-          options={[
-            { value: 'cash', label: 'Cash' },
-            { value: 'transfer', label: 'Transfer' },
-            { value: 'cheque', label: 'Cheque' },
-          ]}
-          value={method}
-          onChange={setMethod}
-        />
-        <Field label="Reference (optional)" value={reference} onChangeText={setReference} placeholder="Cheque or transfer no." />
-        <Button variant="secondary" title={photo ? 'Retake receipt photo' : 'Photograph receipt (optional)'} onPress={takePhoto} />
-        {photo && <Text style={s.muted}>Photo attached</Text>}
-        <Button title={save.isPending ? 'Saving…' : 'Save payment'} disabled={save.isPending || !projectId || !amount} onPress={() => save.mutate()} />
-      </ScrollView>
-    </SafeAreaView>
+    <FormScreen title="Client payment" hint="Money received from a customer">
+      <Card style={{ alignItems: 'center' }}>
+        <Muted>Amount (PKR)</Muted>
+        <Text style={{ fontSize: 30, fontWeight: '800', color: /^\d+(\.\d+)?$/.test(amount.trim()) ? c.text : c.muted, marginTop: 2 }}>{/^\d+(\.\d+)?$/.test(amount.trim()) ? formatPKR(amount.trim()) : 'Rs. 0'}</Text>
+      </Card>
+      <Label>Project</Label>
+      <Choice
+        options={(projects.data ?? []).map((p) => ({ value: p.id, label: `${p.name} · ${p.customerName}` }))}
+        value={projectId}
+        onChange={(v) => {
+          setProjectId(v);
+          setStageId('');
+        }}
+      />
+      {!!projectId && (
+        <>
+          <Label>Payment stage</Label>
+          <Choice options={[{ value: '', label: 'Advance' }, ...(stages.data ?? []).map((st) => ({ value: st.id, label: st.name }))]} value={stageId} onChange={setStageId} />
+        </>
+      )}
+      <Field label="Amount (PKR)" keyboardType="decimal-pad" value={amount} onChangeText={setAmount} placeholder="250000" />
+      <Field label="Date (YYYY-MM-DD)" value={date} onChangeText={setDate} />
+      <Label>Method</Label>
+      <Choice
+        options={[
+          { value: 'cash', label: 'Cash' },
+          { value: 'transfer', label: 'Transfer' },
+          { value: 'cheque', label: 'Cheque' },
+        ]}
+        value={method}
+        onChange={setMethod}
+      />
+      <Field label="Reference (optional)" value={reference} onChangeText={setReference} placeholder="Cheque or transfer no." />
+      <Button variant="secondary" icon="camera" title={photo ? 'Retake receipt photo' : 'Photograph receipt (optional)'} onPress={takePhoto} />
+      {photo && <Muted>Photo attached</Muted>}
+      <Button icon="check" title={save.isPending ? 'Saving…' : 'Save payment'} disabled={save.isPending || !projectId || !amount} onPress={() => save.mutate()} />
+    </FormScreen>
   );
 }
-
-const s = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: colors.bg },
-  pad: { padding: 20, gap: 12 },
-  h1: { fontSize: 20, fontWeight: '700', color: colors.text },
-  muted: { color: colors.muted },
-});

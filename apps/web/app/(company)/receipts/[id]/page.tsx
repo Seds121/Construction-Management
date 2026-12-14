@@ -33,7 +33,7 @@ export default function ReceiptPage() {
         title={`Receipt ${d.number}`}
         subtitle={`${d.customer.name} · ${d.project.name}`}
         actions={
-          <a className="rounded-md border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium" href={api.url(api.receipts.documentPath(d.id))} target="_blank" rel="noreferrer">
+          <a className="rounded-md border border-slate-300 bg-surface px-3.5 py-2 text-sm font-medium" href={api.url(api.receipts.documentPath(d.id))} target="_blank" rel="noreferrer">
             Receipt PDF
           </a>
         }

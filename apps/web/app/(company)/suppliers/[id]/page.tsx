@@ -29,7 +29,7 @@ export default function SupplierPage() {
         actions={
           <div className="flex gap-2">
             {st.data && (
-              <a className="rounded-md border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium" href={api.url(api.suppliers.statementPath(id, { from: range.from || undefined, to: range.to || undefined }))} target="_blank" rel="noreferrer">
+              <a className="rounded-md border border-slate-300 bg-surface px-3.5 py-2 text-sm font-medium" href={api.url(api.suppliers.statementPath(id, { from: range.from || undefined, to: range.to || undefined }))} target="_blank" rel="noreferrer">
                 Statement PDF
               </a>
             )}
