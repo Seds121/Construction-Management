@@ -1,0 +1,14 @@
+**/node_modules
+**/dist
+**/.next
+**/.turbo
+**/.expo
+**/dist-check
+/storage
+apps/api/storage
+apps/mobile
+.git
+.env
+.env.*
+!.env.example
+backups

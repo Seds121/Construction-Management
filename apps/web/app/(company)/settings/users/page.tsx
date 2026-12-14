@@ -4,6 +4,7 @@ import { type FormEvent, useState } from 'react';
 import { Alert, Badge, Button, Card, Field, Input, PageHeader, Select, Spinner } from '@/components/ui';
 import { api, errorMessage, fieldErrors } from '@/lib/api';
 import { useMe } from '@/lib/session';
+import { AssignProjects } from '@/components/sales/assign-projects';
 
 export default function UsersPage() {
   const qc = useQueryClient();
@@ -11,6 +12,7 @@ export default function UsersPage() {
   const users = useQuery({ queryKey: ['users'], queryFn: api.users.list });
   const roles = useQuery({ queryKey: ['roles'], queryFn: api.roles.list });
   const [form, setForm] = useState({ name: '', email: '', phone: '', password: '', roleId: '' });
+  const [assigning, setAssigning] = useState<{ id: string; name: string } | null>(null);
 
   const create = useMutation({
     mutationFn: () =>
@@ -40,10 +42,13 @@ export default function UsersPage() {
     create.mutate();
   }
 
+  const projectsOn = me?.modules.includes('projects') ?? false;
+
   return (
     <>
       <PageHeader title="Users" subtitle="Employees who can sign in to this company, and their roles." />
       <div className="grid gap-6 xl:grid-cols-3">
+        {assigning && <AssignProjects userId={assigning.id} name={assigning.name} onClose={() => setAssigning(null)} />}
         <Card className="xl:col-span-2">
           {update.error && <Alert>{errorMessage(update.error)}</Alert>}
           <div className="overflow-x-auto">
@@ -75,6 +80,11 @@ export default function UsersPage() {
                       </td>
                       <td>{u.status === 'active' ? <Badge tone="green">Active</Badge> : <Badge tone="red">Inactive</Badge>}</td>
                       <td className="text-right">
+                        {projectsOn && (
+                          <Button variant="secondary" className="mr-2 py-1" onClick={() => setAssigning({ id: u.id, name: u.name })}>
+                            Projects
+                          </Button>
+                        )}
                         {!self && (
                           <Button variant="secondary" className="py-1" onClick={() => update.mutate({ id: u.id, status: u.status === 'active' ? 'inactive' : 'active' })}>
                             {u.status === 'active' ? 'Deactivate' : 'Reactivate'}

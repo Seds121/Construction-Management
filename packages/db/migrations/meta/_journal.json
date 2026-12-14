@@ -22,6 +22,48 @@
       "when": 1797191918002,
       "tag": "0002_security",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797230797820,
+      "tag": "0003_phase2_sales",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797230823381,
+      "tag": "0004_phase2_security",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797232198134,
+      "tag": "0005_phase3_teams_purchasing",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797232198760,
+      "tag": "0006_phase3_security",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797233977929,
+      "tag": "0007_phase4_expenses_salaries",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797233978770,
+      "tag": "0008_phase4_security",
+      "breakpoints": true
     }
   ]
 }
