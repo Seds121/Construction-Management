@@ -18,6 +18,8 @@ const FORM_ROUTES: Record<string, string> = {
   purchase: '/purchase',
   supplier_payment: '/supplier-payment',
   transfer: '/transfer',
+  expense: '/expense',
+  salary_payment: '/salary-payment',
 };
 
 /**

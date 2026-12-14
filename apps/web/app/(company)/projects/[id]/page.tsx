@@ -1,6 +1,6 @@
 'use client';
 import { CONTRACT_TYPE_LABELS, type ProjectDetail } from '@seds/contracts';
-import { formatPKR, sumMoney } from '@seds/domain';
+import { formatPKR } from '@seds/domain';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
@@ -51,6 +51,8 @@ export default function ProjectPage() {
   const p = project.data;
   const c = p.contract;
   const fin = p.financials;
+  // Labour-only projects hide material cards unless material was actually recorded.
+  const showMaterial = !!fin && (p.contract?.contractType !== 'without_material' || fin.materialCost !== '0.00' || fin.materialPaid !== '0.00');
 
   return (
     <>
@@ -74,6 +76,11 @@ export default function ProjectPage() {
                 Record client payment
               </Link>
             )}
+            {fin && can('report.export') && (
+              <a className="rounded-md border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium" href={api.url(api.reports.exportPath('project-costs', 'pdf', { projectId: p.id }))} target="_blank" rel="noreferrer">
+                Project cost report
+              </a>
+            )}
             {can('party.read_balance') && c && (
               <a className="rounded-md border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium" href={api.url(api.customers.statementPath(p.customer.id, p.id))} target="_blank" rel="noreferrer">
                 Client statement PDF
@@ -83,15 +90,29 @@ export default function ProjectPage() {
         }
       />
       {fin && (
-        <div className="mb-6 grid grid-cols-2 gap-3 md:grid-cols-4">
-          <Stat label="Contract value" value={formatPKR(fin.contractValue)} />
-          <Stat label="Client receipts" value={formatPKR(fin.clientReceipts)} tone="green" />
-          <Stat label="Remaining contract balance" value={formatPKR(fin.remainingBalance)} />
-          <Stat label="Amount currently due" value={formatPKR(fin.amountDue)} tone={fin.amountDue !== '0.00' ? 'amber' : undefined} />
-          <Stat label="Material costs" value={formatPKR(fin.materialCost)} />
-          <Stat label="Team costs" value={formatPKR(fin.teamCost)} />
-          <Stat label="Outstanding liabilities" value={formatPKR(sumMoney([fin.supplierPayable, fin.teamPayable]))} tone={sumMoney([fin.supplierPayable, fin.teamPayable]).isZero() ? undefined : 'red'} />
-          <Stat label="Net cash flow" value={formatPKR(fin.netCashFlow)} />
+        <div className="mb-6 space-y-3">
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+            <Stat label="Contract value" value={formatPKR(fin.contractValue)} />
+            <Stat label="Received" value={formatPKR(fin.clientReceipts)} tone="green" />
+            <Stat label="Remaining" value={formatPKR(fin.remainingBalance)} />
+            <Stat label="Amount currently due" value={formatPKR(fin.amountDue)} tone={fin.amountDue !== '0.00' ? 'amber' : undefined} />
+          </div>
+          <p className="text-xs uppercase tracking-wide text-slate-500">Payments made (money paid out, not total cost)</p>
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+            {showMaterial && <Stat label="Material payments" value={formatPKR(fin.materialPaid)} />}
+            <Stat label="Team payments" value={formatPKR(fin.teamPaid)} />
+            <Stat label="Other project payments" value={formatPKR(fin.otherPaid)} />
+            <Stat label="Total paid out" value={formatPKR(fin.totalPaidOut)} />
+            <Stat label="Net project cash flow" value={formatPKR(fin.netCashFlow)} tone={fin.netCashFlow.startsWith('-') ? 'red' : 'green'} />
+          </div>
+          <p className="text-xs uppercase tracking-wide text-slate-500">Costs incurred and unpaid liabilities</p>
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+            {showMaterial && <Stat label="Material allocated" value={formatPKR(fin.materialCost)} />}
+            <Stat label="Team work" value={formatPKR(fin.teamCost)} />
+            <Stat label="Other costs" value={formatPKR(fin.otherCost)} />
+            {showMaterial && <Stat label="Unpaid suppliers" value={formatPKR(fin.supplierPayable)} tone={fin.supplierPayable === '0.00' ? undefined : 'red'} />}
+            <Stat label="Unpaid teams" value={formatPKR(fin.teamPayable)} tone={fin.teamPayable === '0.00' ? undefined : 'red'} />
+          </div>
         </div>
       )}
       <div className="grid gap-6 lg:grid-cols-2">

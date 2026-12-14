@@ -7,6 +7,23 @@
  * through the token callbacks; a 401 triggers one refresh and a retry.
  */
 import type {
+  CompanyDashboard,
+  Employee,
+  EmployeeInput,
+  Expense,
+  ExpenseCategory,
+  ExpenseCategoryInput,
+  ExpenseInput,
+  GenerateSalariesInput,
+  OwnerTransaction,
+  OwnerTransactionInput,
+  Report,
+  ReportKey,
+  SalaryChangeInput,
+  SalaryMonth,
+  SalaryPayment,
+  SalaryPaymentInput,
+  UpdateEmployeeInput,
   ApplyAdvanceInput,
   Assignment,
   AssignmentInput,
@@ -155,6 +172,42 @@ export interface SupplierPaymentListItem {
 }
 export interface PurchaseList extends Paged<PurchaseListItem> {
   totals: { total: string; outstanding: string };
+}
+
+export interface ExpenseListItem {
+  id: string;
+  number: string;
+  date: string;
+  amount: string;
+  method: PaymentMethod;
+  description: string;
+  allocation: 'company' | 'project';
+  status: 'posted' | 'reversed';
+  category: { id: string; name: string };
+  project: Ref | null;
+}
+export interface ExpenseList extends Paged<ExpenseListItem> {
+  totalAmount: string;
+}
+export interface SalaryPaymentListItem {
+  id: string;
+  number: string;
+  date: string;
+  amount: string;
+  method: PaymentMethod;
+  status: 'posted' | 'reversed';
+  month: string;
+  employee: Ref;
+}
+export interface OwnerTransactionListItem {
+  id: string;
+  number: string;
+  kind: 'deposit' | 'withdrawal';
+  date: string;
+  amount: string;
+  method: PaymentMethod;
+  description: string | null;
+  status: 'posted' | 'reversed';
 }
 
 export interface CustomerDetail extends Customer {
@@ -404,6 +457,43 @@ export function createApiClient(opts: ClientOptions) {
       get: (id: string) => get<Transfer>(`/transfers/${id}`),
       create: (input: TransferInput, idempotencyKey: string) => post<Transfer>('/transfers', input, idem(idempotencyKey)),
       reverse: (id: string, input: ReverseEntryInput, idempotencyKey: string) => post<Transfer>(`/transfers/${id}/reverse`, input, idem(idempotencyKey)),
+    },
+    expenses: {
+      categories: () => get<ExpenseCategory[]>('/expense-categories'),
+      createCategory: (input: ExpenseCategoryInput) => post<ExpenseCategory>('/expense-categories', input),
+      updateCategory: (id: string, input: Partial<ExpenseCategoryInput>) => patch<ExpenseCategory>(`/expense-categories/${id}`, input),
+      list: (q?: Query) => get<ExpenseList>(`/expenses${qs(q)}`),
+      get: (id: string) => get<Expense>(`/expenses/${id}`),
+      create: (input: ExpenseInput, idempotencyKey: string) => post<Expense>('/expenses', input, idem(idempotencyKey)),
+      reverse: (id: string, input: ReverseEntryInput, idempotencyKey: string) => post<Expense>(`/expenses/${id}/reverse`, input, idem(idempotencyKey)),
+      documentPath: (id: string, format?: 'html') => `/expenses/${id}/document${qs({ format })}`,
+    },
+    salaries: {
+      employees: (q?: Query) => get<Employee[]>(`/employees${qs(q)}`),
+      employee: (id: string) => get<Employee>(`/employees/${id}`),
+      createEmployee: (input: EmployeeInput) => post<Employee>('/employees', input),
+      updateEmployee: (id: string, input: UpdateEmployeeInput) => patch<Employee>(`/employees/${id}`, input),
+      changeSalary: (id: string, input: SalaryChangeInput) => post<Employee>(`/employees/${id}/salary`, input),
+      month: (month?: string) => get<SalaryMonth>(`/salaries${qs({ month })}`),
+      generate: (input: GenerateSalariesInput, idempotencyKey: string) => post<SalaryMonth & { created: number }>('/salaries/generate', input, idem(idempotencyKey)),
+      reverseRecord: (id: string, input: ReverseEntryInput, idempotencyKey: string) => post<SalaryMonth>(`/salaries/${id}/reverse`, input, idem(idempotencyKey)),
+      payments: (q?: Query) => get<Paged<SalaryPaymentListItem>>(`/salary-payments${qs(q)}`),
+      payment: (id: string) => get<SalaryPayment>(`/salary-payments/${id}`),
+      pay: (input: SalaryPaymentInput, idempotencyKey: string) => post<SalaryPayment>('/salary-payments', input, idem(idempotencyKey)),
+      reversePayment: (id: string, input: ReverseEntryInput, idempotencyKey: string) => post<SalaryPayment>(`/salary-payments/${id}/reverse`, input, idem(idempotencyKey)),
+      paymentDocumentPath: (id: string, format?: 'html') => `/salary-payments/${id}/document${qs({ format })}`,
+    },
+    owner: {
+      list: (q?: Query) => get<Paged<OwnerTransactionListItem>>(`/owner-transactions${qs(q)}`),
+      get: (id: string) => get<OwnerTransaction>(`/owner-transactions/${id}`),
+      create: (input: OwnerTransactionInput, idempotencyKey: string) => post<OwnerTransaction>('/owner-transactions', input, idem(idempotencyKey)),
+      reverse: (id: string, input: ReverseEntryInput, idempotencyKey: string) => post<OwnerTransaction>(`/owner-transactions/${id}/reverse`, input, idem(idempotencyKey)),
+    },
+    reports: {
+      available: () => get<{ key: ReportKey; export: boolean }[]>('/reports'),
+      get: (key: ReportKey, q?: Query) => get<Report>(`/reports/${key}${qs(q)}`),
+      exportPath: (key: ReportKey, format: 'pdf' | 'xlsx' | 'csv' | 'html', q?: Query) => `/reports/${key}${qs({ ...q, format })}`,
+      companyDashboard: (q?: Query) => get<CompanyDashboard>(`/dashboard/company${qs(q)}`),
     },
     finance: {
       accounts: () => get<MoneyAccount[]>('/accounts'),

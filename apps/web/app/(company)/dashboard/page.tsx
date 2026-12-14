@@ -4,7 +4,8 @@ import { allowedEntryForms, MODULE_KEYS, MODULE_LABELS } from '@seds/permissions
 import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
 import { STATUS_TONE } from '@/components/sales/lines';
-import { Badge, Card, PageHeader } from '@/components/ui';
+import { useState } from 'react';
+import { Badge, Card, Input, PageHeader, Stat } from '@/components/ui';
 import { api } from '@/lib/api';
 import { useCan, useMe } from '@/lib/session';
 
@@ -16,7 +17,56 @@ const ENTRY_FORM_HREF: Record<string, string> = {
   purchase: '/purchases/new',
   supplier_payment: '/supplier-payments/new',
   transfer: '/transfers/new',
+  expense: '/expenses/new',
+  salary_payment: '/salaries',
 };
+
+const monthStart = () => `${new Date().toISOString().slice(0, 7)}-01`;
+
+/** Company-wide totals (12A) for the owner: period figures follow the date filter, balances are as of today. Each card opens its detail. */
+function CompanyTotals() {
+  const [period, setPeriod] = useState({ from: monthStart(), to: new Date().toISOString().slice(0, 10) });
+  const d = useQuery({ queryKey: ['dashboard', 'company', period], queryFn: () => api.reports.companyDashboard(period) });
+  const q = `from=${period.from}&to=${period.to}`;
+  const card = (label: string, value: string | number, href: string, tone?: 'green' | 'red' | 'amber') => (
+    <Link href={href} className="block hover:opacity-80">
+      <Stat label={label} value={typeof value === 'number' ? value : formatPKR(value)} tone={tone} />
+    </Link>
+  );
+  return (
+    <Card
+      title="Company totals"
+      className="lg:col-span-2"
+      actions={
+        <div className="flex items-center gap-2 text-sm">
+          <Input type="date" value={period.from} onChange={(e) => setPeriod({ ...period, from: e.target.value })} aria-label="From" />
+          <span>to</span>
+          <Input type="date" value={period.to} onChange={(e) => setPeriod({ ...period, to: e.target.value })} aria-label="To" />
+        </div>
+      }
+    >
+      {!d.data ? (
+        <p className="text-sm text-slate-500">Loading…</p>
+      ) : (
+        <>
+          <p className="mb-3 text-xs text-slate-500">Period {d.data.from} to {d.data.to}. Liabilities and balances are as of today.</p>
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
+            {card('Active projects', d.data.activeProjects, '/projects')}
+            {card('Total contract value', d.data.totalContractValue, '/reports/project-costs?status=active')}
+            {card('Client receipts', d.data.clientReceipts, `/reports/cash-ledger?${q}`, 'green')}
+            {card('Outstanding client invoices', d.data.outstandingClientInvoices, '/reports/customer-balances', 'amber')}
+            {card('Team / supplier liabilities', String(Number(d.data.teamLiabilities) + Number(d.data.supplierLiabilities)), '/reports/supplier-payables', 'red')}
+            {card('Overhead in period', d.data.overhead, `/reports/overheads?${q}`)}
+            {card('Company account balance', d.data.cashBalance, '/reports/cash-ledger')}
+            {card('Money in (period)', d.data.moneyIn, `/reports/income-expenditure?${q}`, 'green')}
+            {card('Salaries due', d.data.salariesDue, '/salaries', d.data.salariesDue === '0.00' ? undefined : 'amber')}
+          </div>
+          <p className="mt-2 text-xs text-slate-500">Money out in period: {formatPKR(d.data.moneyOut)}. A customer advance is cash received, not earned revenue.</p>
+        </>
+      )}
+    </Card>
+  );
+}
 
 export default function DashboardPage() {
   const { data: me } = useMe();
@@ -29,6 +79,7 @@ export default function DashboardPage() {
     <>
       <PageHeader title={`Welcome, ${me.user.name}`} subtitle={`${me.company.name} · ${me.company.code}`} />
       <div className="grid gap-6 lg:grid-cols-2">
+        {can('dashboard.company') && <CompanyTotals />}
         {can('dashboard.project') && (
           <Card
             title="Recent projects"

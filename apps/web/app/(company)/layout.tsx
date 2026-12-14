@@ -31,12 +31,17 @@ const NAV: NavItem[] = [
   { href: '/purchases', label: 'Purchases', module: 'purchasing', permission: ['purchase.create', 'party.read_balance', 'ledger.read'] },
   { href: '/supplier-payments', label: 'Supplier payments', module: 'purchasing', permission: ['supplier_payment.create', 'party.read_balance', 'ledger.read'] },
   { href: '/transfers', label: 'Transfers', module: 'transfers', permission: ['transfer.create', 'party.read_balance', 'ledger.read'] },
+  { href: '/expenses', label: 'Expenses', module: 'expenses', permission: ['expense.create', 'ledger.read', 'dashboard.company'] },
+  { href: '/salaries', label: 'Salaries', module: 'expenses', permission: ['salary.manage', 'ledger.read', 'dashboard.company'] },
   { href: '/finance/accounts', label: 'Company account', module: 'finance', permission: 'ledger.read' },
+  { href: '/finance/owner', label: 'Owner funding', module: 'finance', permission: 'ledger.read' },
+  { href: '/reports', label: 'Reports', module: 'finance', permission: ['ledger.read', 'dashboard.company', 'party.read_balance', 'dashboard.project', 'salary.manage'] },
   { href: '/settings/profile', label: 'Company profile', module: 'core', permission: 'company.manage' },
   { href: '/settings/users', label: 'Users', module: 'core', permission: 'user.manage' },
   { href: '/settings/roles', label: 'Roles', module: 'core', permission: 'role.manage' },
   { href: '/settings/stages', label: 'Project stages', module: 'projects', permission: 'project.create' },
   { href: '/settings/catalog', label: 'Trades and materials', module: 'core', permission: ['team.manage', 'supplier.manage'] },
+  { href: '/settings/expense-categories', label: 'Expense categories', module: 'expenses', permission: 'account.manage' },
 ];
 
 export default function CompanyLayout({ children }: { children: ReactNode }) {
