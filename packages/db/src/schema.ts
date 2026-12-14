@@ -279,11 +279,11 @@ export const journalLine = pgTable(
       .references(() => ledgerAccount.id),
     debit: money('debit').notNull().default('0'),
     credit: money('credit').notNull().default('0'),
-    // Dimensions. Supplier, team and employee foreign keys arrive with their tables in phases 3 and 4.
+    // Dimensions. The employee foreign key arrives with its table in phase 4.
     projectId: uuid('project_id').references(() => project.id),
     customerId: uuid('customer_id').references(() => customer.id),
-    supplierId: uuid('supplier_id'),
-    teamId: uuid('team_id'),
+    supplierId: uuid('supplier_id').references(() => supplier.id),
+    teamId: uuid('team_id').references(() => team.id),
     employeeId: uuid('employee_id'),
   },
   (t) => [
@@ -639,5 +639,381 @@ export const receiptAllocation = pgTable(
     index('receipt_allocation_receipt_idx').on(t.receiptId),
     index('receipt_allocation_stage_idx').on(t.paymentStageId),
     check('receipt_allocation_amount_ck', sql`${t.amount} > 0`),
+  ],
+);
+
+// ---------------------------------------------------------------------------
+// 07 Teams and subcontractors
+
+const postingStatus = () => text('status', { enum: ['posted', 'reversed'] }).notNull().default('posted');
+/** Units used by trades and materials; "fixed" means a lump-sum job. */
+export const UNITS = ['tonne', 'kg', 'sq_ft', 'cu_ft', 'running_ft', 'bag', 'trolley', 'qty', 'day', 'fixed', 'other'] as const;
+
+export const tradeCategory = pgTable(
+  'trade_category',
+  {
+    id: id(),
+    companyId: companyId(),
+    name: text('name').notNull(),
+    defaultUnit: text('default_unit', { enum: UNITS }).notNull(),
+    status: text('status', { enum: ['active', 'archived'] }).notNull().default('active'),
+  },
+  (t) => [uniqueIndex('trade_category_company_name_uq').on(t.companyId, t.name)],
+);
+
+export const team = pgTable(
+  'team',
+  {
+    id: id(),
+    companyId: companyId(),
+    code: text('code').notNull(),
+    name: text('name').notNull(),
+    categoryId: uuid('category_id').references(() => tradeCategory.id),
+    leader: text('leader'),
+    phone: text('phone'),
+    address: text('address'),
+    bankDetails: text('bank_details'),
+    status: text('status', { enum: ['active', 'archived'] }).notNull().default('active'),
+    createdAt: createdAt(),
+    createdBy: uuid('created_by'),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex('team_company_code_uq').on(t.companyId, t.code)],
+);
+
+/** A team on a project at an agreed rate. The rate is frozen: a new rate is a new assignment. */
+export const workAssignment = pgTable(
+  'work_assignment',
+  {
+    id: id(),
+    companyId: companyId(),
+    teamId: uuid('team_id')
+      .notNull()
+      .references(() => team.id),
+    projectId: uuid('project_id')
+      .notNull()
+      .references(() => project.id),
+    categoryId: uuid('category_id').references(() => tradeCategory.id),
+    unit: text('unit', { enum: UNITS }).notNull(),
+    /** Null for fixed jobs, whose value is entered with each measurement. */
+    rate: money('rate'),
+    estimatedQty: qty('estimated_qty'),
+    scope: text('scope'),
+    status: text('status', { enum: ['active', 'closed'] }).notNull().default('active'),
+    createdAt: createdAt(),
+    createdBy: uuid('created_by'),
+  },
+  (t) => [index('work_assignment_team_idx').on(t.companyId, t.teamId), index('work_assignment_project_idx').on(t.companyId, t.projectId)],
+);
+
+/** Completed work. Posts project team cost and team payable, and applies any advance. */
+export const workMeasurement = pgTable(
+  'work_measurement',
+  {
+    id: id(),
+    companyId: companyId(),
+    assignmentId: uuid('assignment_id')
+      .notNull()
+      .references(() => workAssignment.id),
+    date: date('date').notNull(),
+    qty: qty('qty'),
+    amount: money('amount').notNull(),
+    description: text('description'),
+    journalEntryId: uuid('journal_entry_id')
+      .notNull()
+      .references(() => journalEntry.id),
+    status: postingStatus(),
+    reversalEntryId: uuid('reversal_entry_id').references(() => journalEntry.id),
+    idempotencyKey: text('idempotency_key').notNull(),
+    enteredBy: uuid('entered_by').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex('work_measurement_company_idem_uq').on(t.companyId, t.idempotencyKey),
+    uniqueIndex('work_measurement_entry_uq').on(t.journalEntryId),
+    index('work_measurement_assignment_idx').on(t.assignmentId),
+    check('work_measurement_amount_ck', sql`${t.amount} > 0`),
+  ],
+);
+
+export const teamPayment = pgTable(
+  'team_payment',
+  {
+    id: id(),
+    companyId: companyId(),
+    number: text('number').notNull(),
+    teamId: uuid('team_id')
+      .notNull()
+      .references(() => team.id),
+    projectId: uuid('project_id')
+      .notNull()
+      .references(() => project.id),
+    assignmentId: uuid('assignment_id').references(() => workAssignment.id),
+    date: date('date').notNull(),
+    amount: money('amount').notNull(),
+    /** Part of the payment that settled payable work; the rest was held as an advance. */
+    appliedToPayable: money('applied_to_payable').notNull(),
+    method: text('method', { enum: ['cash', 'transfer', 'cheque'] }).notNull(),
+    reference: text('reference'),
+    workReference: text('work_reference'),
+    moneyAccountId: uuid('money_account_id')
+      .notNull()
+      .references(() => moneyAccount.id),
+    attachmentId: uuid('attachment_id').references(() => attachment.id),
+    journalEntryId: uuid('journal_entry_id')
+      .notNull()
+      .references(() => journalEntry.id),
+    status: postingStatus(),
+    reversalEntryId: uuid('reversal_entry_id').references(() => journalEntry.id),
+    idempotencyKey: text('idempotency_key').notNull(),
+    enteredBy: uuid('entered_by').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex('team_payment_company_number_uq').on(t.companyId, t.number),
+    uniqueIndex('team_payment_company_idem_uq').on(t.companyId, t.idempotencyKey),
+    uniqueIndex('team_payment_entry_uq').on(t.journalEntryId),
+    index('team_payment_team_idx').on(t.companyId, t.teamId),
+    check('team_payment_amount_ck', sql`${t.amount} > 0`),
+  ],
+);
+
+// ---------------------------------------------------------------------------
+// 08 Material purchasing and suppliers
+
+export const supplier = pgTable(
+  'supplier',
+  {
+    id: id(),
+    companyId: companyId(),
+    code: text('code').notNull(),
+    name: text('name').notNull(),
+    kind: text('kind', { enum: ['material', 'transport', 'other'] }).notNull().default('material'),
+    phone: text('phone'),
+    address: text('address'),
+    bankDetails: text('bank_details'),
+    status: text('status', { enum: ['active', 'archived'] }).notNull().default('active'),
+    createdAt: createdAt(),
+    createdBy: uuid('created_by'),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex('supplier_company_code_uq').on(t.companyId, t.code)],
+);
+
+export const material = pgTable(
+  'material',
+  {
+    id: id(),
+    companyId: companyId(),
+    name: text('name').notNull(),
+    defaultUnit: text('default_unit', { enum: UNITS }).notNull(),
+    status: text('status', { enum: ['active', 'archived'] }).notNull().default('active'),
+  },
+  (t) => [uniqueIndex('material_company_name_uq').on(t.companyId, t.name)],
+);
+
+/** A supplier invoice delivered direct to one site. No warehouse. */
+export const purchaseInvoice = pgTable(
+  'purchase_invoice',
+  {
+    id: id(),
+    companyId: companyId(),
+    number: text('number').notNull(),
+    supplierId: uuid('supplier_id')
+      .notNull()
+      .references(() => supplier.id),
+    projectId: uuid('project_id')
+      .notNull()
+      .references(() => project.id),
+    date: date('date').notNull(),
+    invoiceRef: text('invoice_ref'),
+    deliveryCharge: money('delivery_charge').notNull().default('0'),
+    subtotal: money('subtotal').notNull(),
+    total: money('total').notNull(),
+    /** Paid at purchase from the company account; the rest is supplier payable. */
+    paidNow: money('paid_now').notNull().default('0'),
+    method: text('method', { enum: ['cash', 'transfer', 'cheque'] }),
+    moneyAccountId: uuid('money_account_id').references(() => moneyAccount.id),
+    attachmentId: uuid('attachment_id').references(() => attachment.id),
+    journalEntryId: uuid('journal_entry_id')
+      .notNull()
+      .references(() => journalEntry.id),
+    status: postingStatus(),
+    reversalEntryId: uuid('reversal_entry_id').references(() => journalEntry.id),
+    idempotencyKey: text('idempotency_key').notNull(),
+    enteredBy: uuid('entered_by').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex('purchase_invoice_company_number_uq').on(t.companyId, t.number),
+    uniqueIndex('purchase_invoice_company_idem_uq').on(t.companyId, t.idempotencyKey),
+    uniqueIndex('purchase_invoice_entry_uq').on(t.journalEntryId),
+    index('purchase_invoice_supplier_idx').on(t.companyId, t.supplierId),
+    index('purchase_invoice_project_idx').on(t.companyId, t.projectId),
+    check('purchase_invoice_total_ck', sql`${t.total} > 0 and ${t.paidNow} >= 0 and ${t.paidNow} <= ${t.total}`),
+  ],
+);
+
+export const purchaseLine = pgTable(
+  'purchase_line',
+  {
+    id: id(),
+    companyId: companyId(),
+    invoiceId: uuid('invoice_id')
+      .notNull()
+      .references(() => purchaseInvoice.id),
+    materialId: uuid('material_id')
+      .notNull()
+      .references(() => material.id),
+    unit: text('unit', { enum: UNITS }).notNull(),
+    qty: qty('qty').notNull(),
+    unitRate: money('unit_rate').notNull(),
+    amount: money('amount').notNull(),
+    sort: integer('sort').notNull().default(0),
+  },
+  (t) => [
+    index('purchase_line_invoice_idx').on(t.invoiceId),
+    index('purchase_line_material_idx').on(t.companyId, t.materialId),
+    check('purchase_line_ck', sql`${t.qty} > 0 and ${t.unitRate} > 0 and ${t.amount} > 0`),
+  ],
+);
+
+/** One payment can cover several invoices; the unallocated part is a supplier advance. */
+export const supplierPayment = pgTable(
+  'supplier_payment',
+  {
+    id: id(),
+    companyId: companyId(),
+    number: text('number').notNull(),
+    supplierId: uuid('supplier_id')
+      .notNull()
+      .references(() => supplier.id),
+    date: date('date').notNull(),
+    amount: money('amount').notNull(),
+    method: text('method', { enum: ['cash', 'transfer', 'cheque'] }).notNull(),
+    reference: text('reference'),
+    moneyAccountId: uuid('money_account_id')
+      .notNull()
+      .references(() => moneyAccount.id),
+    attachmentId: uuid('attachment_id').references(() => attachment.id),
+    journalEntryId: uuid('journal_entry_id')
+      .notNull()
+      .references(() => journalEntry.id),
+    status: postingStatus(),
+    reversalEntryId: uuid('reversal_entry_id').references(() => journalEntry.id),
+    idempotencyKey: text('idempotency_key').notNull(),
+    enteredBy: uuid('entered_by').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex('supplier_payment_company_number_uq').on(t.companyId, t.number),
+    uniqueIndex('supplier_payment_company_idem_uq').on(t.companyId, t.idempotencyKey),
+    uniqueIndex('supplier_payment_entry_uq').on(t.journalEntryId),
+    index('supplier_payment_supplier_idx').on(t.companyId, t.supplierId),
+    check('supplier_payment_amount_ck', sql`${t.amount} > 0`),
+  ],
+);
+
+/** Applies a payment (now, or an advance later) to an invoice. Later applications post their own entry. */
+export const supplierPaymentAllocation = pgTable(
+  'supplier_payment_allocation',
+  {
+    id: id(),
+    companyId: companyId(),
+    paymentId: uuid('payment_id')
+      .notNull()
+      .references(() => supplierPayment.id),
+    invoiceId: uuid('invoice_id')
+      .notNull()
+      .references(() => purchaseInvoice.id),
+    amount: money('amount').notNull(),
+    /** Set when an advance was applied later (Dr supplier payable / Cr supplier advances). */
+    journalEntryId: uuid('journal_entry_id').references(() => journalEntry.id),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index('supplier_payment_allocation_payment_idx').on(t.paymentId),
+    index('supplier_payment_allocation_invoice_idx').on(t.invoiceId),
+    check('supplier_payment_allocation_amount_ck', sql`${t.amount} > 0`),
+  ],
+);
+
+/** Credit note against an original invoice line: reduces project cost and the supplier balance. */
+export const purchaseReturn = pgTable(
+  'purchase_return',
+  {
+    id: id(),
+    companyId: companyId(),
+    invoiceId: uuid('invoice_id')
+      .notNull()
+      .references(() => purchaseInvoice.id),
+    purchaseLineId: uuid('purchase_line_id')
+      .notNull()
+      .references(() => purchaseLine.id),
+    date: date('date').notNull(),
+    qty: qty('qty').notNull(),
+    amount: money('amount').notNull(),
+    reason: text('reason').notNull(),
+    journalEntryId: uuid('journal_entry_id')
+      .notNull()
+      .references(() => journalEntry.id),
+    status: postingStatus(),
+    reversalEntryId: uuid('reversal_entry_id').references(() => journalEntry.id),
+    idempotencyKey: text('idempotency_key').notNull(),
+    enteredBy: uuid('entered_by').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex('purchase_return_company_idem_uq').on(t.companyId, t.idempotencyKey),
+    uniqueIndex('purchase_return_entry_uq').on(t.journalEntryId),
+    index('purchase_return_line_idx').on(t.purchaseLineId),
+    check('purchase_return_ck', sql`${t.qty} > 0 and ${t.amount} > 0`),
+  ],
+);
+
+// ---------------------------------------------------------------------------
+// 09 Material transfers between projects
+
+export const materialTransfer = pgTable(
+  'material_transfer',
+  {
+    id: id(),
+    companyId: companyId(),
+    number: text('number').notNull(),
+    fromProjectId: uuid('from_project_id')
+      .notNull()
+      .references(() => project.id),
+    toProjectId: uuid('to_project_id')
+      .notNull()
+      .references(() => project.id),
+    purchaseLineId: uuid('purchase_line_id')
+      .notNull()
+      .references(() => purchaseLine.id),
+    materialId: uuid('material_id')
+      .notNull()
+      .references(() => material.id),
+    qty: qty('qty').notNull(),
+    unit: text('unit', { enum: UNITS }).notNull(),
+    /** Original recorded unit cost of the purchase line (delivery excluded by default). */
+    unitCost: money('unit_cost').notNull(),
+    value: money('value').notNull(),
+    date: date('date').notNull(),
+    remarks: text('remarks'),
+    journalEntryId: uuid('journal_entry_id')
+      .notNull()
+      .references(() => journalEntry.id),
+    status: postingStatus(),
+    reversalEntryId: uuid('reversal_entry_id').references(() => journalEntry.id),
+    idempotencyKey: text('idempotency_key').notNull(),
+    enteredBy: uuid('entered_by').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex('material_transfer_company_number_uq').on(t.companyId, t.number),
+    uniqueIndex('material_transfer_company_idem_uq').on(t.companyId, t.idempotencyKey),
+    uniqueIndex('material_transfer_entry_uq').on(t.journalEntryId),
+    index('material_transfer_line_idx').on(t.purchaseLineId),
+    check('material_transfer_projects_ck', sql`${t.fromProjectId} <> ${t.toProjectId}`),
+    check('material_transfer_ck', sql`${t.qty} > 0 and ${t.value} > 0`),
   ],
 );

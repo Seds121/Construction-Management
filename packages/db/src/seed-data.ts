@@ -56,5 +56,32 @@ export const DEFAULT_STAGES = [
   'Completed',
 ].map((name, i) => ({ name, sequence: (i + 1) * 10 }));
 
+/** Trades from the requirements (07A) with their usual units; customizable per company. */
+export const DEFAULT_TRADES = [
+  { name: 'Steel fixing', defaultUnit: 'tonne' },
+  { name: 'Shuttering', defaultUnit: 'sq_ft' },
+  { name: 'Brickwork / Chunai', defaultUnit: 'sq_ft' },
+  { name: 'Machinery', defaultUnit: 'fixed' },
+  { name: 'Excavation / compaction', defaultUnit: 'fixed' },
+  { name: 'Concrete / mixer', defaultUnit: 'cu_ft' },
+  { name: 'Plaster', defaultUnit: 'sq_ft' },
+  { name: 'Electrical / plumbing', defaultUnit: 'fixed' },
+  { name: 'Water boring', defaultUnit: 'running_ft' },
+  { name: 'General labour', defaultUnit: 'day' },
+];
+
+/** Materials from the requirements (08A) with suggested units. */
+export const DEFAULT_MATERIALS = [
+  { name: 'Cement', defaultUnit: 'bag' },
+  { name: 'Steel / Saria', defaultUnit: 'tonne' },
+  { name: 'Sand / Rait', defaultUnit: 'cu_ft' },
+  { name: 'Crush / Bajri', defaultUnit: 'cu_ft' },
+  { name: 'Bricks / blocks', defaultUnit: 'qty' },
+  { name: 'Binding wire', defaultUnit: 'kg' },
+  { name: 'Electrical items', defaultUnit: 'qty' },
+  { name: 'Plumbing items', defaultUnit: 'qty' },
+  { name: 'Tiles / marble', defaultUnit: 'sq_ft' },
+];
+
 /** Seed rows for seed_company_catalog(company, kind, rows); later phases add kinds. */
-export const COMPANY_CATALOGS = { stages: DEFAULT_STAGES } as const;
+export const COMPANY_CATALOGS = { stages: DEFAULT_STAGES, trades: DEFAULT_TRADES, materials: DEFAULT_MATERIALS } as const;

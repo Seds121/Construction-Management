@@ -63,7 +63,9 @@ export const PERMISSIONS = [
   def('contract.create', 'Create contracts, variations and payment stages', 'sales'),
   def('quotation.create', 'Create quotations', 'sales'),
   def('receipt.create', 'Enter client payments', 'sales', true),
-  def('team_payment.create', 'Enter team payments', 'teams', true),
+  def('team.manage', 'Manage teams and assign them to projects', 'teams'),
+  def('team_payment.create', 'Enter team work and payments', 'teams', true),
+  def('supplier.manage', 'Manage suppliers and materials', 'purchasing'),
   def('purchase.create', 'Enter material purchases', 'purchasing', true),
   def('supplier_payment.create', 'Enter supplier payments', 'purchasing', true),
   def('transfer.create', 'Enter material transfers', 'transfers', true),
@@ -122,6 +124,8 @@ export const DEFAULT_ROLES: Record<
       'dashboard.company': 'all',
       'dashboard.project': 'all',
       'receipt.create': 'all',
+      'team.manage': 'all',
+      'supplier.manage': 'all',
       'team_payment.create': 'all',
       'purchase.create': 'all',
       'supplier_payment.create': 'all',
@@ -198,6 +202,7 @@ export function isProjectScoped(access: Access, key: PermissionKey): boolean {
 /** Data-entry forms the apps offer, each tied to the permission that allows it. */
 export const ENTRY_FORMS = [
   { key: 'client_receipt', label: 'Client receipt', permission: 'receipt.create', phase: 2 },
+  { key: 'work_measurement', label: 'Team work completed', permission: 'team_payment.create', phase: 3 },
   { key: 'team_payment', label: 'Team payment', permission: 'team_payment.create', phase: 3 },
   { key: 'purchase', label: 'Material purchase', permission: 'purchase.create', phase: 3 },
   { key: 'supplier_payment', label: 'Supplier payment', permission: 'supplier_payment.create', phase: 3 },

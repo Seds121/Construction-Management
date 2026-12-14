@@ -36,6 +36,20 @@
       "when": 1797230823381,
       "tag": "0004_phase2_security",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797232198134,
+      "tag": "0005_phase3_teams_purchasing",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797232198760,
+      "tag": "0006_phase3_security",
+      "breakpoints": true
     }
   ]
 }
