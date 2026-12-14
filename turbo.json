@@ -3,7 +3,7 @@
   "tasks": {
     "build": { "dependsOn": ["^build"], "outputs": ["dist/**", ".next/**", "!.next/cache/**"] },
     "typecheck": { "dependsOn": ["^build"] },
-    "test": { "dependsOn": ["^build"], "env": ["DATABASE_URL*", "JWT_*", "TEST_*"] },
+    "test": { "dependsOn": ["^build"], "env": ["DATABASE_URL*", "JWT_*", "TEST_*", "PDF_CHROMIUM_PATH"] },
     "dev": { "dependsOn": ["^build"], "cache": false, "persistent": true }
   }
 }

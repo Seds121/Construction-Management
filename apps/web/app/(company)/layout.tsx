@@ -20,10 +20,15 @@ interface NavItem {
 /** Navigation shows only what the company has licensed and the user may open. */
 const NAV: NavItem[] = [
   { href: '/dashboard', label: 'Dashboard', module: 'core' },
+  { href: '/projects', label: 'Projects', module: 'projects', permission: 'dashboard.project' },
+  { href: '/customers', label: 'Customers', module: 'projects', permission: 'party.read_minimal' },
+  { href: '/quotations', label: 'Quotations', module: 'sales', permission: 'quotation.create' },
+  { href: '/receipts', label: 'Client payments', module: 'sales', permission: 'receipt.create' },
   { href: '/finance/accounts', label: 'Company account', module: 'finance', permission: 'ledger.read' },
   { href: '/settings/profile', label: 'Company profile', module: 'core', permission: 'company.manage' },
   { href: '/settings/users', label: 'Users', module: 'core', permission: 'user.manage' },
   { href: '/settings/roles', label: 'Roles', module: 'core', permission: 'role.manage' },
+  { href: '/settings/stages', label: 'Project stages', module: 'projects', permission: 'project.create' },
 ];
 
 export default function CompanyLayout({ children }: { children: ReactNode }) {

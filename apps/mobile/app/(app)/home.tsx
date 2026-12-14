@@ -1,20 +1,27 @@
-import { allowedEntryForms } from '@seds/permissions';
+import { formatPKR } from '@seds/domain';
+import { allowedEntryForms, can } from '@seds/permissions';
+import { useQuery } from '@tanstack/react-query';
+import { router } from 'expo-router';
 import { Image } from 'expo-image';
 import { Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useState } from 'react';
-import { absoluteUrl, errorMessage } from '@/lib/api';
+import { absoluteUrl, api, errorMessage } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import { colors } from '@/theme';
 
+/** Where each entry form opens in the app; the rest arrive in later phases. */
+const FORM_ROUTES: Record<string, string> = { client_receipt: '/receipt' };
+
 /**
- * Phase 1 shell: company branding, the entry forms this user will get (by licence
- * and role), company switching and sign-out. The forms themselves arrive in
- * phases 2–4, each in the same phase as its web screen.
+ * Home: company branding, recent projects, the entry forms this user may use
+ * (by licence and role), company switching and sign-out.
  */
 export default function Home() {
   const { me, signOut, switchCompany, refresh } = useSession();
   const [refreshing, setRefreshing] = useState(false);
+  const showProjects = !!me?.company && (can(me, 'dashboard.project') || can(me, 'project.update_stage'));
+  const recent = useQuery({ queryKey: ['projects', 'recent'], queryFn: () => api.projects.list({ recent: 5 }), enabled: showProjects });
   if (!me) return null;
 
   if (me.user.isPlatformAdmin) {
@@ -44,7 +51,7 @@ export default function Home() {
             refreshing={refreshing}
             onRefresh={async () => {
               setRefreshing(true);
-              await refresh();
+              await Promise.all([refresh(), showProjects ? recent.refetch() : null]);
               setRefreshing(false);
             }}
           />
@@ -66,14 +73,39 @@ export default function Home() {
           </View>
         </View>
 
+        {showProjects && (
+          <>
+            <Text style={styles.h2}>Recent projects</Text>
+            {recent.data?.items.length === 0 && <Text style={styles.muted}>No projects yet.</Text>}
+            {recent.data?.items.map((p) => (
+              <Pressable key={p.id} style={styles.row} onPress={() => router.push(`/projects/${p.id}`)}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.rowText}>{p.name}</Text>
+                  <Text style={styles.muted}>
+                    {p.customerName} · {p.currentStage ?? 'No stage yet'}
+                  </Text>
+                </View>
+                {p.contractValue && <Text style={styles.badge}>{formatPKR(p.contractValue)}</Text>}
+              </Pressable>
+            ))}
+          </>
+        )}
+
         <Text style={styles.h2}>Quick entry</Text>
         {forms.length === 0 && <Text style={styles.muted}>No entry forms are available for your role.</Text>}
-        {forms.map((f) => (
-          <View key={f.key} style={styles.row}>
-            <Text style={styles.rowText}>{f.label}</Text>
-            <Text style={styles.badge}>Phase {f.phase}</Text>
-          </View>
-        ))}
+        {forms.map((f) =>
+          FORM_ROUTES[f.key] ? (
+            <Pressable key={f.key} style={[styles.row, styles.rowActive]} onPress={() => router.push(FORM_ROUTES[f.key] as never)}>
+              <Text style={styles.rowText}>{f.label}</Text>
+              <Text style={styles.badge}>Open</Text>
+            </Pressable>
+          ) : (
+            <View key={f.key} style={styles.row}>
+              <Text style={styles.rowText}>{f.label}</Text>
+              <Text style={styles.badge}>Phase {f.phase}</Text>
+            </View>
+          ),
+        )}
 
         {me.memberships.length > 1 && (
           <>

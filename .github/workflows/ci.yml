@@ -34,5 +34,7 @@ jobs:
         run: pnpm test
         env:
           TEST_DATABASE_URL_ADMIN: postgres://postgres:postgres@localhost:5432/postgres
+          # Google Chrome ships on GitHub's Ubuntu runners; the API renders branded PDFs with it.
+          PDF_CHROMIUM_PATH: /usr/bin/google-chrome
       - name: Mobile bundle compiles
         run: pnpm --filter @seds/mobile export:check

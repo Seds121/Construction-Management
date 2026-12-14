@@ -213,6 +213,22 @@ export class ProjectsController {
     return this.db.run(t, (tx) => this.detail(tx, t, id));
   }
 
+  /** Payment stage names for the receipt form. Names only: entering a payment does not need contract figures. */
+  @Tenant('sales', 'receipt.create')
+  @Get('projects/:id/payment-stages')
+  paymentStages(@TenantCtx() t: TenantContext, @Param('id', ParseUUIDPipe) id: string) {
+    return this.db.run(t, async (tx) => {
+      await this.project(tx, t.companyId, id);
+      assertInScope(t, 'receipt.create', id);
+      return tx
+        .select({ id: paymentStage.id, name: paymentStage.name, sequence: paymentStage.sequence })
+        .from(paymentStage)
+        .innerJoin(contract, eq(contract.id, paymentStage.contractId))
+        .where(and(eq(contract.projectId, id), eq(contract.companyId, t.companyId)))
+        .orderBy(asc(paymentStage.sequence));
+    });
+  }
+
   // ---------------------------------------------------------------------------
   // Create and edit
 

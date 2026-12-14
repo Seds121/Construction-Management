@@ -2,7 +2,7 @@
 
 Cloud, multi-company construction management software. SEDS owns the product; Home Solution is the first company, MZS the second. Each company sees only its own records, with its own logo, users, roles and licensed modules.
 
-This repository is built in five phases (see [Roadmap](#roadmap)). **Phase 1 is in place:** the multi-company foundation, branding, roles and module access, plus the ledger core and the mobile app shell.
+This repository is built in five phases (see [Roadmap](#roadmap)). **Phases 1 and 2 are in place:** the multi-company foundation, branding, roles and module access, the ledger core, and customers, quotations, contracts, projects and client receipts on web and mobile.
 
 ## Layout
 
@@ -10,16 +10,17 @@ This repository is built in five phases (see [Roadmap](#roadmap)). **Phase 1 is 
 | --- | --- |
 | `apps/api` | NestJS API. The only thing that touches the database. Runs every access check. |
 | `apps/web` | Next.js web app: SEDS platform console and the company app. Works in phone browsers too. |
-| `apps/mobile` | Expo (React Native) app for staff on site. Phase 1: sign-in, branding, company switch. |
+| `apps/mobile` | Expo (React Native) app for staff on site: sign-in, recent projects, stage updates, client payments with a receipt photo, PDF sharing. |
 | `packages/db` | Drizzle schema, SQL migrations (row-level security, ledger rules), bootstrap and seed scripts. |
 | `packages/contracts` | Zod request/response schemas shared by API, web and mobile. |
 | `packages/permissions` | Module keys, permission keys, default roles and the `can()` helper. |
 | `packages/domain` | Money (decimal.js, never floats) and ledger helpers. |
 | `packages/api-client` | Typed API client used by web and mobile. |
+| `packages/documents` | Branded HTML templates (quotation, receipt, client statement) rendered to PDF by headless Chrome in the API. |
 
 ## How access works
 
-Every request passes, in order: **company active → member active → module enabled → permission held**. All checks run on the server; the apps only hide what the server would refuse.
+Every request passes, in order: **company active → member active → module enabled → permission held → project scope**. Project scope applies to roles granted a permission "for assigned projects" (Site manager by default): records of other projects answer 404. All checks run on the server; the apps only hide what the server would refuse.
 
 Tenant isolation is enforced twice:
 
@@ -31,6 +32,14 @@ The SEDS console uses a separate `seds_platform` role that can manage companies,
 ## Ledger
 
 Double-entry underneath, simple screens on top. Every posting is balanced (checked in code and again by a deferred database trigger at commit), carries an idempotency key so a double click or mobile retry posts once, and is immutable: corrections are reversals that keep the original visible.
+
+## Sales and projects (phase 2)
+
+- **Value of a quotation or contract** = covered area x rate (or floor-wise areas, or a fixed price) + separate services − discount. The same function in `packages/domain` runs on the server, the web form and the phone.
+- **Quotations** are drafts until sent; a revision is a new version that keeps the earlier one. An accepted quotation creates exactly one project.
+- **Contracts** keep their original value; dated variations give the revised value. Payment stages are percentages or amounts; a stage becomes due only when staff mark it due, never because the construction stage moved.
+- **Client receipts** post Dr company account / Cr customer deposits (not revenue), with customer and project on both lines. Part of a receipt can stay an advance and be applied to stages later. Corrections are reversals.
+- **Documents**: quotation, receipt and client statement PDFs carry only the issuing company's branding; the statement is built from a customer-safe query with no costs, team or supplier figures. Set `PDF_CHROMIUM_PATH` to a Chrome or Chromium binary on the server.
 
 ## First run
 
@@ -66,6 +75,7 @@ The API tests create a fresh `seds_test` database (override the admin connection
 - SEDS's database role is refused on business tables.
 - Opening balance posts once under duplicate and concurrent submissions; reversals keep history and cannot be repeated.
 - Every route declares an access rule; every table with `company_id` has row-level security.
+- Phase 2: the Rs. 1,400,000 quotation for Home Solution and MZS with separate numbering and branding; revisions keep history; 2,000 sq. ft. x Rs. 600 + Rs. 200,000 = Rs. 1,400,000; one project per accepted quotation; Rs. 1,250,000 received leaves Rs. 3,750,000 and a duplicate receipt posts once; the statement shows Rs. 750,000 received + Rs. 650,000 remaining with no cost data; a stage update changes no balance; site managers are limited to assigned projects; a record cannot point at another company's rows.
 
 CI (GitHub Actions) runs build, typecheck, all tests against Postgres 16, and an Android bundle of the mobile app.
 
@@ -74,8 +84,8 @@ CI (GitHub Actions) runs build, typecheck, all tests against Postgres 16, and an
 | Phase | Deliverable | Status |
 | --- | --- | --- |
 | 1 | Multi-company foundation, branding, roles and module access; ledger core; mobile shell | Done |
-| 2 | Customers, quotations, contracts, projects, client receipts; first mobile forms | Next |
-| 3 | Teams, work measurements, purchases, supplier payments, transfers | |
+| 2 | Customers, quotations, contracts, projects, client receipts; first mobile forms | Done |
+| 3 | Teams, work measurements, purchases, supplier payments, transfers | Next |
 | 4 | Company expenses, salaries, central account, dashboards and exports | |
 | 5 | End-to-end testing, security checks, Home Solution pilot, then MZS onboarding | |
 
