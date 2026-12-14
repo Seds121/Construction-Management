@@ -1,7 +1,7 @@
 'use client';
 import { useRouter } from 'next/navigation';
 import { useEffect } from 'react';
-import { Spinner } from '@/components/ui';
+import { Splash } from '@/components/splash';
 import { useMe } from '@/lib/session';
 
 export default function Home() {
@@ -13,5 +13,5 @@ export default function Home() {
     else if (me.user.isPlatformAdmin) router.replace('/platform');
     else router.replace('/dashboard');
   }, [me, isLoading, router]);
-  return <Spinner />;
+  return <Splash />;
 }

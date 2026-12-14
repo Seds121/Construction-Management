@@ -8,6 +8,7 @@ import { Tenant, TenantCtx, type TenantContext } from '../common/access';
 import { audit } from '../common/audit';
 import { AppError, parse } from '../common/errors';
 import { TenantDb } from '../db/db.module';
+import { logoPalette } from '../storage/logo-palette';
 import { IMAGE_TYPES, StorageService } from '../storage/storage.service';
 
 /** Company profile and branding: name, logo, contacts, bank details and document footer. */
@@ -52,10 +53,38 @@ export class CompanyController {
     if (!file || !ext) throw new AppError(400, 'validation_failed', 'Upload a PNG, JPEG or WebP image', { file: ['Unsupported file'] });
     const key = this.storage.companyKey(t.companyId, 'branding', ext);
     await this.storage.put(key, file.buffer, file.mimetype);
+    const palette = await logoPalette(file.buffer);
     return this.db.run(t, async (tx) => {
-      await tx.update(companyProfile).set({ logoKey: key, updatedAt: new Date() }).where(eq(companyProfile.companyId, t.companyId));
+      // A new logo brings new colours: the theme follows it unless the admin picks colours again.
+      await tx
+        .update(companyProfile)
+        .set({ logoKey: key, logoPalette: palette, brandColor: null, themeSidebarColor: null, themeAccentColor: null, updatedAt: new Date() })
+        .where(eq(companyProfile.companyId, t.companyId));
       await audit(tx, t, 'company.logo_update', 'company_profile', t.companyId, null, { key });
       return this.access.profileInTx(tx, t.companyId);
+    });
+  }
+
+  /** Reads the colours from the current logo again and drops the admin's colour overrides. */
+  @Tenant('core', 'company.manage')
+  @Post('theme/reset')
+  @HttpCode(200)
+  resetTheme(@TenantCtx() t: TenantContext) {
+    return this.db.run(t, async (tx) => {
+      const [row] = await tx.select({ logoKey: companyProfile.logoKey }).from(companyProfile).where(eq(companyProfile.companyId, t.companyId));
+      const file = row?.logoKey ? await this.storage.get(row.logoKey) : null;
+      const palette = file ? await logoPalette(file.body) : [];
+      const before = await this.access.profileInTx(tx, t.companyId);
+      await tx
+        .insert(companyProfile)
+        .values({ companyId: t.companyId, logoPalette: palette })
+        .onConflictDoUpdate({
+          target: companyProfile.companyId,
+          set: { logoPalette: palette, brandColor: null, themeSidebarColor: null, themeAccentColor: null, updatedAt: new Date() },
+        });
+      const after = await this.access.profileInTx(tx, t.companyId);
+      await audit(tx, t, 'company.theme_reset', 'company_profile', t.companyId, before, after);
+      return after;
     });
   }
 }

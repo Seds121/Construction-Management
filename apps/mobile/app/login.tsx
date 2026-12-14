@@ -9,7 +9,7 @@ import { Field } from '@/components/ui';
 import { type Palette, radius, useColors, useThemedStyles } from '@/theme';
 
 export default function Login() {
-  const { me, signIn } = useSession();
+  const { me, signIn, justSignedIn } = useSession();
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -17,7 +17,8 @@ export default function Login() {
   const c = useColors();
   const styles = useThemedStyles(makeStyles);
 
-  if (me) return <Redirect href="/home" />;
+  // Straight after signing in, the welcome screen shows until the user turns it off.
+  if (me) return <Redirect href={justSignedIn && !me.user.welcomeHidden && !me.user.isPlatformAdmin && me.company ? '/welcome' : '/home'} />;
 
   async function submit() {
     setBusy(true);

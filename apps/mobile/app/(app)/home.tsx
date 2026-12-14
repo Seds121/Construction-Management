@@ -10,7 +10,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button, Card, type IconName } from '@/components/ui';
 import { absoluteUrl, api, errorMessage } from '@/lib/api';
 import { useSession } from '@/lib/session';
-import { type Palette, radius, shadow, useColors, useThemedStyles } from '@/theme';
+import { type Palette, radius, shadow, useColorMode, useColors, useThemedStyles } from '@/theme';
 
 /** Where each entry form opens in the app, with its tile icon and colour. */
 const FORMS: Record<string, { route: string; icon: IconName; color: string; short: string }> = {
@@ -41,6 +41,7 @@ export default function Home() {
   const { me, signOut, switchCompany, refresh } = useSession();
   const c = useColors();
   const s = useThemedStyles(styles);
+  const colorMode = useColorMode();
   const [refreshing, setRefreshing] = useState(false);
   const showProjects = !!me?.company && (can(me, 'dashboard.project') || can(me, 'project.update_stage'));
   const showMoney = !!me?.company && can(me, 'dashboard.company');
@@ -102,6 +103,18 @@ export default function Home() {
                 <Feather name="log-out" size={18} color={c.white} />
               </Pressable>
             </View>
+            {colorMode.canSwitch && (
+              <View style={s.switch} accessibilityRole="radiogroup" accessibilityLabel="Colour theme">
+                {(['basic', 'company'] as const).map((m) => {
+                  const on = colorMode.mode === m;
+                  return (
+                    <Pressable key={m} onPress={() => colorMode.setMode(m)} style={[s.switchOpt, on && s.switchOn]} accessibilityRole="radio" accessibilityState={{ checked: on }}>
+                      <Text style={[s.switchText, on && s.switchTextOn]}>{m === 'basic' ? 'Basic' : 'Company'}</Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            )}
             {showMoney && (
               <View style={{ marginTop: 22 }}>
                 <Text style={s.bandMuted}>Company account</Text>
@@ -217,6 +230,11 @@ const styles = (c: Palette) => ({
   bandMuted: { color: '#94a3b8', fontSize: 13 },
   balance: { color: c.white, fontSize: 32, fontWeight: '800' as const, letterSpacing: -0.5, marginTop: 2 },
   iconBtn: { width: 44, height: 44, borderRadius: 12, backgroundColor: 'rgba(255,255,255,0.08)', alignItems: 'center' as const, justifyContent: 'center' as const },
+  switch: { flexDirection: 'row' as const, marginTop: 16, padding: 4, borderRadius: 12, backgroundColor: 'rgba(255,255,255,0.1)' },
+  switchOpt: { flex: 1, alignItems: 'center' as const, paddingVertical: 8, borderRadius: 9 },
+  switchOn: { backgroundColor: '#ffffff' },
+  switchText: { color: 'rgba(255,255,255,0.75)', fontSize: 13, fontWeight: '500' as const },
+  switchTextOn: { color: '#0f172a', fontWeight: '700' as const },
   stats: { flexDirection: 'row' as const, gap: 10 },
   stat: { flex: 1, backgroundColor: c.card, borderWidth: 1, borderColor: c.border, borderRadius: radius.lg, padding: 14, ...shadow, shadowOpacity: c.dark ? 0.3 : 0.08 },
   statLabel: { fontSize: 12, color: c.muted },

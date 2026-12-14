@@ -1,6 +1,6 @@
 import { Body, Controller, Get, HttpCode, Inject, Post, Req, Res, UseGuards } from '@nestjs/common';
 import { ThrottlerGuard } from '@nestjs/throttler';
-import { LoginInput, RefreshInput, SwitchCompanyInput, type TokenPair } from '@seds/contracts';
+import { LoginInput, RefreshInput, SwitchCompanyInput, type TokenPair, UserPrefsInput } from '@seds/contracts';
 import type { Request, Response } from 'express';
 import { Auth, type AuthContext, Authenticated, Public } from '../common/access';
 import { parse } from '../common/errors';
@@ -82,6 +82,14 @@ export class AuthController {
   @Authenticated()
   @Get('me')
   me(@Auth() a: AuthContext) {
+    return this.access.buildMe(a.userId, a.companyId);
+  }
+
+  @Authenticated()
+  @Post('me/prefs')
+  @HttpCode(200)
+  async prefs(@Auth() a: AuthContext, @Body() body: unknown) {
+    await this.access.updatePrefs(a.userId, parse(UserPrefsInput, body));
     return this.access.buildMe(a.userId, a.companyId);
   }
 

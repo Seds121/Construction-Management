@@ -19,6 +19,7 @@ import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { AppError, conflict, notFound } from '../common/errors';
 import { PlatformDb } from '../db/db.module';
 import { PasswordService } from '../auth/tokens.service';
+import { logoPalette } from '../storage/logo-palette';
 import { IMAGE_TYPES, StorageService } from '../storage/storage.service';
 
 interface Actor {
@@ -128,7 +129,11 @@ export class PlatformService {
       await this.mustExist(tx, id);
       const key = this.storage.companyKey(id, 'branding', ext);
       await this.storage.put(key, file.buffer, file.mimetype);
-      await tx.update(companyProfile).set({ logoKey: key, updatedAt: new Date() }).where(eq(companyProfile.companyId, id));
+      const palette = await logoPalette(file.buffer);
+      await tx
+        .update(companyProfile)
+        .set({ logoKey: key, logoPalette: palette, brandColor: null, themeSidebarColor: null, themeAccentColor: null, updatedAt: new Date() })
+        .where(eq(companyProfile.companyId, id));
       await this.log(tx, actor, id, 'company.logo', { key });
       return this.dto(tx, id);
     });

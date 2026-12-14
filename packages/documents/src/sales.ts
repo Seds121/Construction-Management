@@ -1,6 +1,6 @@
 import { CONTRACT_TYPE_LABELS, type CustomerStatement, type Quotation, type Receipt } from '@seds/contracts';
 import { fillPlaceholders, formatPKR, rupeesInWords } from '@seds/domain';
-import { area, type Brand, creditHtml, date, esc, layout, para, pkr } from './layout';
+import { area, type Brand, creditHtml, date, esc, layout, para, pkr, themeCss } from './layout';
 
 const METHOD: Record<string, string> = { cash: 'Cash', transfer: 'Bank transfer', cheque: 'Cheque' };
 
@@ -42,6 +42,9 @@ const QUOTE_CSS = `
   .note { margin-top: 14px; font-size: 11px; }
   .foot { margin-top: 24px; font-size: 10px; text-align: center; }
 `;
+
+/** Agreement-format documents stay black and white; the company theme only colours the letterhead and table headings. */
+const quoteTheme = (brand: Brand) => themeCss(brand, (c, t) => ` .lh { border-bottom-color: ${c}; } .lh .n { color: ${c}; } th { background: ${t}; }`);
 
 const TOKEN = /^\s*\{\{\s*(value_table|payment_schedule|bank_details)\s*\}\}\s*$/;
 const plain = (v: string | null | undefined) => (v ? `${esc(formatPKR(v).replace('Rs. ', ''))}/-` : '');
@@ -132,7 +135,7 @@ export function quotationHtml(brand: Brand, q: Quotation): string {
     let k = 0;
     const part = (heading: string, html: string) => (html ? `<h3><span>${++k}</span><span>${heading}</span></h3><div class="b1">${html}</div>` : '');
     const work = q.baseDescription ? lines(q.baseDescription)[0] : isArea ? `${CONTRACT_TYPE_LABELS[q.contractType]} construction` : null;
-    return `<!doctype html><html><head><meta charset="utf-8"><title>Quotation ${esc(q.number)} · ${esc(brand.name)}</title><style>${QUOTE_CSS}
+    return `<!doctype html><html><head><meta charset="utf-8"><title>Quotation ${esc(q.number)} · ${esc(brand.name)}</title><style>${QUOTE_CSS}${quoteTheme(brand)}
   table.kv { width: 100%; margin-bottom: 10px; page-break-inside: avoid; } table.kv td { border: none; padding: 2px 0; } table.kv td:first-child { width: 120px; font-weight: 700; }
 </style></head><body>
 <div class="lh">${brand.logoDataUrl ? `<img src="${esc(brand.logoDataUrl)}" alt="">` : ''}<div class="n">${esc(brand.name)}</div><div class="c">${contact}</div></div>
@@ -253,7 +256,7 @@ ${brand.documentFooter ? `<div class="foot">${para(brand.documentFooter)}</div>`
   }${brand.signatoryPhone ? `(${esc(brand.signatoryPhone)})<br>` : ''}Signature: <span class="line"></span></div>
 ${agreement ? witness(1) + witness(2) : ''}</div>`;
 
-  return `<!doctype html><html><head><meta charset="utf-8"><title>${title} · ${esc(brand.name)}</title><style>${QUOTE_CSS}</style></head><body>
+  return `<!doctype html><html><head><meta charset="utf-8"><title>${title} · ${esc(brand.name)}</title><style>${QUOTE_CSS}${quoteTheme(brand)}</style></head><body>
 <div class="lh">${brand.logoDataUrl ? `<img src="${esc(brand.logoDataUrl)}" alt="">` : ''}<div class="n">${esc(brand.name)}</div><div class="c">${contact}</div></div>
 <h1>${title}</h1>
 <div class="sub">${esc(q.location)}</div>

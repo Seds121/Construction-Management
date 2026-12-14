@@ -22,7 +22,7 @@ export default function LoginPage() {
     try {
       const { me } = await api.auth.login({ identifier, password });
       qc.setQueryData(['me'], me);
-      router.replace(me.user.isPlatformAdmin ? '/platform' : '/dashboard');
+      router.replace(me.user.isPlatformAdmin ? '/platform' : me.user.welcomeHidden ? '/dashboard' : '/welcome');
     } catch (err) {
       setError(errorMessage(err));
     } finally {

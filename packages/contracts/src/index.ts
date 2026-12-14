@@ -76,6 +76,9 @@ export const GrantSchema = z.object({ key: PermissionKeySchema, projectScoped: z
 
 export const CompanyStatus = z.enum(['active', 'suspended']);
 
+export const ThemeModeSchema = z.enum(['company', 'basic']);
+export const ColorThemeSchema = z.object({ primary: z.string(), sidebar: z.string(), accent: z.string() });
+
 export const CompanyProfile = z.object({
   companyId: Id,
   code: z.string(),
@@ -95,6 +98,15 @@ export const CompanyProfile = z.object({
   signatoryName: z.string().nullable(),
   signatoryCnic: z.string().nullable(),
   signatoryPhone: z.string().nullable(),
+  /** Colours found in the logo, most prominent first. */
+  logoPalette: z.array(z.string()),
+  themeSidebarColor: z.string().nullable(),
+  themeAccentColor: z.string().nullable(),
+  themeDefault: ThemeModeSchema,
+  themeUserSwitch: z.boolean(),
+  themePdf: z.boolean(),
+  /** The worked-out company theme; null when there is no logo or chosen colour yet. */
+  companyTheme: ColorThemeSchema.nullable(),
 });
 export type CompanyProfile = z.infer<typeof CompanyProfile>;
 
@@ -111,6 +123,10 @@ export const Me = z.object({
     email: z.string().nullable(),
     phone: z.string().nullable(),
     isPlatformAdmin: z.boolean(),
+    /** Ticked "Don't show this again" on the welcome screen. */
+    welcomeHidden: z.boolean(),
+    /** Finished or skipped the first-login tour. */
+    tourDone: z.boolean(),
   }),
   /** Null for SEDS platform admins, who hold no company membership. */
   company: CompanyProfile.nullable(),
@@ -120,6 +136,12 @@ export const Me = z.object({
   memberships: z.array(MembershipSummary),
 });
 export type Me = z.infer<typeof Me>;
+
+export const UserPrefsInput = z.object({
+  welcomeHidden: z.boolean().optional(),
+  tourDone: z.boolean().optional(),
+});
+export type UserPrefsInput = z.infer<typeof UserPrefsInput>;
 
 export const LoginResult = TokenPair.extend({ me: Me });
 export type LoginResult = z.infer<typeof LoginResult>;
@@ -189,6 +211,11 @@ export const HexColor = z.string().trim().regex(/^#[0-9a-fA-F]{6}$/, 'Use a colo
 
 export const UpdateProfileInput = z.object({
   brandColor: HexColor.transform((v) => v.toLowerCase()).nullable().optional(),
+  themeSidebarColor: HexColor.transform((v) => v.toLowerCase()).nullable().optional(),
+  themeAccentColor: HexColor.transform((v) => v.toLowerCase()).nullable().optional(),
+  themeDefault: ThemeModeSchema.optional(),
+  themeUserSwitch: z.boolean().optional(),
+  themePdf: z.boolean().optional(),
   address: z.string().trim().max(500).nullable().optional(),
   phones: z.array(Phone).max(5).optional(),
   email: Email.nullable().optional(),
