@@ -214,6 +214,8 @@ export function QuotationForm({ initial, customerId: presetCustomer, onSaved }: 
   const [floors, setFloors] = useState<FloorRow[]>(initial?.floors.map((f) => ({ description: f.description, area: f.area.replace(/\.00$/, '') })) ?? []);
   const [documentKind, setDocumentKind] = useState<DocumentKind>(initial?.documentKind ?? 'quotation');
   const [documentTitle, setDocumentTitle] = useState(initial?.documentTitle ?? '');
+  const [includedInRate, setIncludedInRate] = useState(initial?.includedInRate ?? '');
+  const [extraItems, setExtraItems] = useState(initial?.extraItems ?? '');
   const [templateId, setTemplateId] = useState<string | null>(initial?.templateId ?? null);
   const [pickTemplate, setPickTemplate] = useState('');
   const [pickItem, setPickItem] = useState('');
@@ -255,6 +257,8 @@ export function QuotationForm({ initial, customerId: presetCustomer, onSaved }: 
     setFloors(d.floors);
     setDocumentKind(d.documentKind);
     setDocumentTitle(d.documentTitle ?? '');
+    setIncludedInRate(d.includedInRate ?? '');
+    setExtraItems(d.extraItems ?? '');
     if (d.validUntil) setValidUntil(d.validUntil);
     setTemplateId(d.templateId);
     setNotes({ summary, warnings: d.warnings });
@@ -295,6 +299,8 @@ export function QuotationForm({ initial, customerId: presetCustomer, onSaved }: 
         templateId,
         documentKind,
         documentTitle: documentTitle.trim() || null,
+        includedInRate: includedInRate.trim() || null,
+        extraItems: extraItems.trim() || null,
         ...valuePayload(value),
         // Floors with an area set the covered area; empty floor rows are left out.
         ...(useFloors ? { floors: filledFloors, coveredArea: null } : { floors: [] }),
@@ -384,7 +390,7 @@ export function QuotationForm({ initial, customerId: presetCustomer, onSaved }: 
             </Field>
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Print as" hint="An agreement adds the parties paragraph, witnesses and signatures like your signed agreements.">
+            <Field label="Print as" hint="Quotation: one page with the cost, extra items and what the rate includes. Agreement: the full detailed agreement with terms and signatures.">
               <Select value={documentKind} onChange={(e) => setDocumentKind(e.target.value as DocumentKind)}>
                 <option value="quotation">Quotation</option>
                 <option value="agreement">Agreement</option>
@@ -425,6 +431,14 @@ export function QuotationForm({ initial, customerId: presetCustomer, onSaved }: 
           <Field label="Description of the main work" hint="Shown under the main item in the bill of quantities." error={errs.baseDescription}>
             <Textarea rows={3} value={baseDescription} onChange={(e) => setBaseDescription(e.target.value)} />
           </Field>
+          <div className="grid gap-4 lg:grid-cols-2">
+            <Field label="Included in the rate (quotation)" hint="One point per line. Printed on the short quotation." error={errs.includedInRate}>
+              <Textarea rows={5} value={includedInRate} onChange={(e) => setIncludedInRate(e.target.value)} />
+            </Field>
+            <Field label="Extra items charged separately (quotation)" hint="One per line as: Item | Unit | Rate, e.g. R.C.C wall | SFT | 250" error={errs.extraItems}>
+              <Textarea rows={5} value={extraItems} onChange={(e) => setExtraItems(e.target.value)} />
+            </Field>
+          </div>
           <ScheduleEditor rows={schedule} onChange={setSchedule} error={errs.paymentSchedule} />
           <SectionsEditor sections={sections} onChange={setSections} setup={setup.data} />
           {errs.sections && <p className="text-xs text-red-600">{errs.sections[0]}</p>}

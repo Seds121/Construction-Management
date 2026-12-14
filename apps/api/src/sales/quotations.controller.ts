@@ -78,6 +78,8 @@ export class QuotationsController {
       }),
       documentKind: q.documentKind,
       documentTitle: q.documentTitle,
+      includedInRate: q.includedInRate,
+      extraItems: q.extraItems,
       status: q.status,
       sentAt: q.sentAt?.toISOString() ?? null,
       decidedAt: q.decidedAt?.toISOString() ?? null,
@@ -159,6 +161,8 @@ export class QuotationsController {
         floors: floors.map((f) => ({ description: f.description, area: f.area, rate: f.rate ?? null })),
         documentKind: input.documentKind,
         documentTitle: input.documentTitle ?? null,
+        includedInRate: input.includedInRate ?? null,
+        extraItems: input.extraItems ?? null,
         updatedAt: new Date(),
       })
       .where(eq(quotation.id, id));

@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { ComposeQuotationInput, type QuotationDraft, type QuoteClause, type QuoteItem, type QuoteSetup, type QuoteTemplate, type ServiceLineInput } from '@seds/contracts';
 import { companyProfile, quoteClause, quoteItem, quoteItemClause, quoteTemplate, quoteTemplateClause, quoteTemplateItem, type Tx } from '@seds/db';
-import { and, asc, count, eq, inArray } from 'drizzle-orm';
+import { and, asc, count, eq, inArray, isNull } from 'drizzle-orm';
 import type { z } from 'zod';
 import { notFound } from '../common/errors';
 import { STARTER_CLAUSES, STARTER_ITEMS, STARTER_TEMPLATES, STARTER_VERSION, V1_TEMPLATE_NAMES } from './quote-starter';
@@ -32,7 +32,21 @@ export class QuoteSetupService {
    */
   async ensureStarter(tx: Tx, companyId: string) {
     const [p] = await tx.select({ v: companyProfile.quoteStarterVersion }).from(companyProfile).where(eq(companyProfile.companyId, companyId));
-    if ((p?.v ?? 0) >= STARTER_VERSION) return;
+    const version = p?.v ?? 0;
+    if (version >= STARTER_VERSION) return;
+    if (version >= 2) {
+      // Version 3 only adds the "included in the rate" and extra-item lists to the agreement templates.
+      for (const tpl of STARTER_TEMPLATES) {
+        await tx
+          .update(quoteTemplate)
+          .set({ includedInRate: tpl.includedInRate, extraItems: tpl.extraItems, updatedAt: new Date() })
+          .where(
+            and(eq(quoteTemplate.companyId, companyId), eq(quoteTemplate.name, tpl.name), isNull(quoteTemplate.includedInRate), isNull(quoteTemplate.extraItems)),
+          );
+      }
+      await tx.update(companyProfile).set({ quoteStarterVersion: STARTER_VERSION }).where(eq(companyProfile.companyId, companyId));
+      return;
+    }
     const [i] = await tx.select({ n: count() }).from(quoteItem).where(eq(quoteItem.companyId, companyId));
     const [tp] = await tx.select({ n: count() }).from(quoteTemplate).where(eq(quoteTemplate.companyId, companyId));
     const fresh = (i?.n ?? 0) === 0 && (tp?.n ?? 0) === 0;
@@ -80,6 +94,8 @@ export class QuoteSetupService {
           floors: tpl.floors,
           documentKind: tpl.documentKind,
           documentTitle: tpl.documentTitle,
+          includedInRate: tpl.includedInRate,
+          extraItems: tpl.extraItems,
         })
         .onConflictDoNothing()
         .returning({ id: quoteTemplate.id });
@@ -137,6 +153,8 @@ export class QuoteSetupService {
       floors: r.floors,
       documentKind: r.documentKind,
       documentTitle: r.documentTitle,
+      includedInRate: r.includedInRate,
+      extraItems: r.extraItems,
       items: items.filter((i) => i.templateId === r.id).map((i) => ({ itemId: i.itemId, qty: i.qty })),
       clauseIds: clauses.filter((c) => c.templateId === r.id).map((c) => c.clauseId),
       status: r.status,
@@ -248,9 +266,11 @@ export class QuoteSetupService {
       floors,
       documentKind: template?.documentKind ?? 'quotation',
       documentTitle: template?.documentTitle ?? null,
+      includedInRate: template?.includedInRate ?? null,
+      extraItems: template?.extraItems ?? null,
       validUntil: template?.validityDays ? addDays(template.validityDays) : null,
       templateId: template?.id ?? null,
-      warnings: [...new Set([...warnings, ...(placeholders(sections, template?.paymentSchedule ?? []) ? ['Fill in the lines marked [Edit: …] before sending'] : [])])],
+      warnings: [...new Set([...warnings, ...(placeholders(sections, template?.paymentSchedule ?? []) || !!template?.includedInRate?.includes('[Edit:') ? ['Fill in the lines marked [Edit: …] before sending'] : [])])],
     };
   }
 }

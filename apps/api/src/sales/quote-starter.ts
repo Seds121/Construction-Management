@@ -43,9 +43,12 @@ export interface StarterTemplate {
   floors: string[];
   documentKind: 'quotation' | 'agreement';
   documentTitle: string;
+  includedInRate: string;
+  extraItems: string;
 }
 
-export const STARTER_VERSION = 2;
+/** 2: agreement templates. 3: adds the short "included in the rate" and extra-item lists printed on quotations. */
+export const STARTER_VERSION = 3;
 
 /** Template names of the first starter pack; archived when a company moves to version 2. */
 export const V1_TEMPLATE_NAMES = ['Grey structure (labour only)', 'Grey structure (with material)', 'Finishing work', 'Renovation'];
@@ -221,6 +224,20 @@ const FINISH_SCHEDULE = [
 ];
 
 const FLOORS = ['Ground Floor', 'First Floor', 'Mumty'];
+
+/** Short "included in the rate" lists, taken from the agreement's scope; printed on quotations. */
+const RED_INCLUDED = [
+  "Labour for foundation, plinth beam and DPC as per the structural engineer's design",
+  'RCC columns, beams, lintels, band beams and roof slabs as per drawings',
+  'Brick masonry up to ceiling level and brick parapet wall',
+  'Underground water tank, septic tank and overhead water tank',
+  'Mumty room and boundary wall as per drawings',
+  'Plywood formwork (shuttering)',
+];
+const GREY_INCLUDED = [...RED_INCLUDED, 'All internal and external plaster (simple, no design)', 'Kacha floor (PCC 1:4:8), side passage and ramp'];
+const FINISH_INCLUDED = [...GREY_INCLUDED, '[Edit: finishing works included in the rate]'];
+/** Extra-rate items from the agreement, as "Item | Unit | Rate". */
+const EXTRA_ITEMS = ['R.C.C wall | SFT | 250', 'R.C.C parapet wall | SFT | 250', 'Store room | Lump sum | 25000'].join('\n');
 const TITLE = 'AGREEMENT FOR CONSTRUCTION OF HOUSE ON LABOUR RATE FOR RESIDENCE {{customer}}';
 const SHARED_SCOPE = ['scope_sub', 'scope_sup'];
 const CLOSING = ['client', 'general'];
@@ -238,6 +255,8 @@ export const STARTER_TEMPLATES: StarterTemplate[] = [
     floors: FLOORS,
     documentKind: 'agreement',
     documentTitle: TITLE,
+    includedInRate: GREY_INCLUDED.join('\n'),
+    extraItems: EXTRA_ITEMS,
   },
   {
     name: 'Red structure (labour rate)',
@@ -251,6 +270,8 @@ export const STARTER_TEMPLATES: StarterTemplate[] = [
     floors: FLOORS,
     documentKind: 'agreement',
     documentTitle: TITLE,
+    includedInRate: RED_INCLUDED.join('\n'),
+    extraItems: EXTRA_ITEMS,
   },
   {
     name: 'Finishes (labour rate, everything included)',
@@ -264,5 +285,7 @@ export const STARTER_TEMPLATES: StarterTemplate[] = [
     floors: FLOORS,
     documentKind: 'agreement',
     documentTitle: `${TITLE} (WITH FINISHES)`,
+    includedInRate: FINISH_INCLUDED.join('\n'),
+    extraItems: EXTRA_ITEMS,
   },
 ];
