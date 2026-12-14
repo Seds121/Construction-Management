@@ -39,6 +39,7 @@ const QUOTE_CSS = `
   .sign .who { font-weight: 700; }
   .line { display: inline-block; min-width: 140px; border-bottom: 1px solid #000; }
   .seds-credit { margin-top: 14px; text-align: center; font-size: 9.5px; color: #555; }
+  .note { margin-top: 14px; font-size: 11px; }
   .foot { margin-top: 24px; font-size: 10px; text-align: center; }
 `;
 
@@ -110,6 +111,44 @@ export function quotationHtml(brand: Brand, q: Quotation): string {
     valueTable = `<table><thead><tr><th>#</th><th>Description of work</th><th>Unit</th><th class="num">Qty / Area</th><th class="num">Rate</th><th class="num">Amount (Rs.)</th></tr></thead><tbody>${base}${lineRows(
       hasBase ? 2 : 1,
     )}${discount}<tr class="total"><td></td><td colspan="4">TOTAL</td><td class="num">${rs(q.total)}</td></tr></tbody></table>${words}`;
+  }
+
+  // ---- short quotation: the cost, extra-rate items and what the rate includes. The agreement carries the full terms.
+  if (!agreement) {
+    const contact = [brand.address, brand.phones.join(' · '), brand.email].filter(Boolean).map(esc).join('<br>');
+    const lines = (text: string | null | undefined) => (text ?? '').split('\n').map((l) => l.trim()).filter(Boolean);
+    const extras = lines(q.extraItems).map((l) => l.split('|').map((x) => x.trim()));
+    const extraTable = extras.length
+      ? `<table><thead><tr><th>Item</th><th>Unit</th><th class="num">Rate (Rs.)</th></tr></thead><tbody>${extras
+          .map((x) =>
+            x.length >= 3
+              ? `<tr><td>${txt(x[0]!)}</td><td>${txt(x[1]!)}</td><td class="num">${/^\d+(\.\d+)?$/.test(x[2]!.replace(/,/g, '')) ? plain(x[2]!.replace(/,/g, '')) : txt(x[2]!)}</td></tr>`
+              : `<tr><td colspan="3">${txt(x.join(' '))}</td></tr>`,
+          )
+          .join('')}</tbody></table>`
+      : '';
+    const included = lines(q.includedInRate);
+    const includedHtml = included.length ? `<ul>${included.map((l) => `<li>${txt(l)}</li>`).join('')}</ul>` : q.baseDescription ? `<p>${txt(q.baseDescription)}</p>` : '';
+    let k = 0;
+    const part = (heading: string, html: string) => (html ? `<h3><span>${++k}</span><span>${heading}</span></h3><div class="b1">${html}</div>` : '');
+    const work = q.baseDescription ? lines(q.baseDescription)[0] : isArea ? `${CONTRACT_TYPE_LABELS[q.contractType]} construction` : null;
+    return `<!doctype html><html><head><meta charset="utf-8"><title>Quotation ${esc(q.number)} · ${esc(brand.name)}</title><style>${QUOTE_CSS}
+  table.kv { width: 100%; margin-bottom: 10px; page-break-inside: avoid; } table.kv td { border: none; padding: 2px 0; } table.kv td:first-child { width: 120px; font-weight: 700; }
+</style></head><body>
+<div class="lh">${brand.logoDataUrl ? `<img src="${esc(brand.logoDataUrl)}" alt="">` : ''}<div class="n">${esc(brand.name)}</div><div class="c">${contact}</div></div>
+<h1>Quotation</h1>
+<table class="kv"><tbody>
+<tr><td>Quotation No.</td><td>${esc(q.number)}${q.version > 1 ? ` (revision ${q.version})` : ''} · Date ${date(q.createdAt)}${q.validUntil ? ` · Valid until ${date(q.validUntil)}` : ''}</td></tr>
+<tr><td>To</td><td>${esc(q.customer.name)}</td></tr>
+<tr><td>Project</td><td>${esc(q.location)}</td></tr>
+${work ? `<tr><td>Work</td><td>${txt(work)}</td></tr>` : ''}
+</tbody></table>
+${part('Cost', valueTable)}
+${part('Extra items (if required, charged separately)', extraTable)}
+${part('Included in the rate', includedHtml)}
+<p class="note">${q.validUntil ? `Rates are valid until ${date(q.validUntil)}. ` : ''}The full scope, terms and conditions are given in the agreement on confirmation.</p>
+${brand.documentFooter ? `<div class="foot">${para(brand.documentFooter)}</div>` : ''}
+</body></html>`;
   }
 
   // ---- payment schedule with cumulative time line

@@ -444,6 +444,10 @@ export const QuotationDraftFields = {
   documentKind: DocumentKind.default('quotation'),
   /** Heading of the document; may use {{customer}} and {{location}}. */
   documentTitle: OptText(300),
+  /** Short list of what the rate includes, printed on a quotation (an agreement prints the full scope). */
+  includedInRate: OptText(4000),
+  /** Items charged separately if required, one per line as "Item | Unit | Rate"; printed on a quotation. */
+  extraItems: OptText(4000),
 };
 
 export const QuotationInput = z.object({
@@ -490,6 +494,8 @@ export const Quotation = z.object({
   floors: z.array(z.object({ description: z.string(), area: z.string(), rate: z.string().nullable(), amount: z.string() })),
   documentKind: DocumentKind,
   documentTitle: z.string().nullable(),
+  includedInRate: z.string().nullable(),
+  extraItems: z.string().nullable(),
   status: QuotationStatus,
   sentAt: z.string().nullable(),
   decidedAt: z.string().nullable(),
@@ -1484,6 +1490,10 @@ export const QuoteTemplateInput = z.object({
   floors: z.array(Text(100)).max(20).default([]),
   documentKind: DocumentKind.default('quotation'),
   documentTitle: OptText(300),
+  /** Short list of what the rate includes, printed on a quotation (an agreement prints the full scope). */
+  includedInRate: OptText(4000),
+  /** Items charged separately if required, one per line as "Item | Unit | Rate"; printed on a quotation. */
+  extraItems: OptText(4000),
   items: z.array(z.object({ itemId: Id, qty: Qty.nullable().optional() })).max(50).default([]),
   clauseIds: z.array(Id).max(100).default([]),
   status: RecordStatus.optional(),
@@ -1500,6 +1510,8 @@ export const QuoteTemplate = z.object({
   floors: z.array(z.string()),
   documentKind: DocumentKind,
   documentTitle: z.string().nullable(),
+  includedInRate: z.string().nullable(),
+  extraItems: z.string().nullable(),
   items: z.array(z.object({ itemId: Id, qty: z.string().nullable() })),
   clauseIds: z.array(Id),
   status: RecordStatus,
@@ -1531,6 +1543,8 @@ export const QuotationDraft = z.object({
   floors: z.array(z.object({ description: z.string(), area: z.string() })),
   documentKind: DocumentKind,
   documentTitle: z.string().nullable(),
+  includedInRate: z.string().nullable(),
+  extraItems: z.string().nullable(),
   validUntil: z.string().nullable(),
   templateId: Id.nullable(),
   /** Points the user must check before saving (missing rates, unclear requests …). */

@@ -387,6 +387,9 @@ export const quotation = pgTable(
     floors: jsonb('floors').$type<{ description: string; area: string; rate?: string | null }[]>().notNull().default(sql`'[]'::jsonb`),
     documentKind: text('document_kind', { enum: ['quotation', 'agreement'] }).notNull().default('quotation'),
     documentTitle: text('document_title'),
+    includedInRate: text('included_in_rate'),
+    /** Items charged separately if required, one per line: "Item | Unit | Rate". */
+    extraItems: text('extra_items'),
     status: text('status', { enum: ['draft', 'sent', 'accepted', 'declined', 'superseded'] }).notNull().default('draft'),
     sentAt: timestamp('sent_at', { withTimezone: true }),
     decidedAt: timestamp('decided_at', { withTimezone: true }),
@@ -481,6 +484,9 @@ export const quoteTemplate = pgTable(
     floors: jsonb('floors').$type<string[]>().notNull().default(sql`'[]'::jsonb`),
     documentKind: text('document_kind', { enum: ['quotation', 'agreement'] }).notNull().default('quotation'),
     documentTitle: text('document_title'),
+    includedInRate: text('included_in_rate'),
+    /** Items charged separately if required, one per line: "Item | Unit | Rate". */
+    extraItems: text('extra_items'),
     status: text('status', { enum: ['active', 'archived'] }).notNull().default('active'),
     createdAt: createdAt(),
     updatedAt: updatedAt(),

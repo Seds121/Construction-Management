@@ -239,13 +239,23 @@ describe('quotation setup', () => {
     expect(res.body.message).toMatch(/add up to 865000.00 but the value is 875000.00/);
   });
 
-  it('renders a plain quotation when the document is not an agreement', async () => {
+  it('prints a short one-page quotation: cost, extra items and what the rate includes', async () => {
     const body = { ...(await agreementBody()), documentKind: 'quotation', documentTitle: null };
-    const q = (await client(app, hs.token).post('/quotations', body)).body as Quotation;
+    const res = await client(app, hs.token).post('/quotations', body);
+    expect(res.status, JSON.stringify(res.body)).toBe(201);
+    const q = res.body as Quotation;
+    expect(q.includedInRate).toContain('Plywood formwork');
+    expect(q.extraItems).toContain('R.C.C wall | SFT | 250');
     const html = (await client(app, hs.token).get(`/quotations/${q.id}/document?format=html`)).text;
     expect(html).toContain('<h1>Quotation</h1>');
-    expect(html).not.toContain('This agreement is being made');
-    expect(html).not.toContain('Witness-1');
+    expect(html).toContain('<td>Ground Floor</td><td class="num">1,125</td><td class="num">350</td><td class="num">393,750/-</td>');
+    expect(html).toContain('Extra items (if required, charged separately)');
+    expect(html).toContain('<td>Store room</td><td>Lump sum</td><td class="num">25,000/-</td>');
+    expect(html).toContain('Included in the rate');
+    // Red structure: plaster is not in the rate.
+    expect(html).not.toContain('internal and external plaster');
+    // No payment schedule, clauses, bank details or signatures on a quotation.
+    for (const s of ['To+40 days', 'Witness-1', 'GENERAL TERMS', 'CLIENT RESPONSIBILITIES', 'This agreement is being made', 'Account Title']) expect(html).not.toContain(s);
   });
 
   it('prices finishing work by its item lines alone and turns it into a project', async () => {
@@ -271,7 +281,7 @@ describe('quotation setup', () => {
     expect(q.paymentSchedule.map((m) => m.amount)).toEqual(['75600.00', '100800.00', '75600.00']);
     const html = (await client(app, hs.token).get(`/quotations/${q.id}/document?format=html`)).text;
     expect(html).toContain('Description of work');
-    expect(html).toContain('Schedule of payments');
+    expect(html).not.toContain('Schedule of payments');
     await client(app, hs.token).post(`/quotations/${q.id}/accept`);
     const p = await client(app, hs.token).post('/projects', { name: 'House 7 finishing', fromQuotationId: q.id, siteAddress: 'House 7', paymentStages: [] });
     expect(p.status, JSON.stringify(p.body)).toBe(201);

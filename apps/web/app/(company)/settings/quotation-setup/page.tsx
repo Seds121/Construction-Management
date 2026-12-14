@@ -52,6 +52,8 @@ function TemplateEditor({ setup, initial, onDone }: { setup: QuoteSetup; initial
     documentKind: (initial?.documentKind ?? 'quotation') as DocumentKind,
     documentTitle: initial?.documentTitle ?? '',
     floors: (initial?.floors ?? []).join(', '),
+    includedInRate: initial?.includedInRate ?? '',
+    extraItems: initial?.extraItems ?? '',
   });
   const [items, setItems] = useState(initial?.items.map((i) => ({ itemId: i.itemId, qty: i.qty ?? '' })) ?? []);
   const [clauseIds, setClauseIds] = useState<string[]>(initial?.clauseIds ?? []);
@@ -69,6 +71,8 @@ function TemplateEditor({ setup, initial, onDone }: { setup: QuoteSetup; initial
         paymentSchedule: schedule,
         documentKind: f.documentKind,
         documentTitle: n(f.documentTitle),
+        includedInRate: n(f.includedInRate),
+        extraItems: n(f.extraItems),
         floors: f.floors
           .split(',')
           .map((x) => x.trim())
@@ -120,6 +124,14 @@ function TemplateEditor({ setup, initial, onDone }: { setup: QuoteSetup; initial
         </Field>
         <Field label="Document title (optional)" hint="May use {{customer}} and {{location}}." error={errs.documentTitle}>
           <Input value={f.documentTitle} onChange={(e) => setF({ ...f, documentTitle: e.target.value })} />
+        </Field>
+      </div>
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Field label="Included in the rate (quotation)" hint="One point per line. Printed on the short quotation." error={errs.includedInRate}>
+          <Textarea rows={5} value={f.includedInRate} onChange={(e) => setF({ ...f, includedInRate: e.target.value })} />
+        </Field>
+        <Field label="Extra items charged separately (quotation)" hint="One per line as: Item | Unit | Rate" error={errs.extraItems}>
+          <Textarea rows={5} value={f.extraItems} onChange={(e) => setF({ ...f, extraItems: e.target.value })} />
         </Field>
       </div>
       <Field label="Floors (optional)" hint="Comma separated, e.g. Ground Floor, First Floor, Mumty. The quotation asks for the area of each." error={errs.floors}>
