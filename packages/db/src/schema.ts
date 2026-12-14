@@ -63,6 +63,13 @@ export const companyProfile = pgTable('company_profile', {
   quotationTerms: text('quotation_terms'),
   /** Company opted in to the AI quotation assistant (also needs the operator's API key). */
   aiQuotationEnabled: boolean('ai_quotation_enabled').notNull().default(false),
+  /** Agreements: how the company is described as Second Party, and who signs. */
+  agreementParty: text('agreement_party'),
+  signatoryName: text('signatory_name'),
+  signatoryCnic: text('signatory_cnic'),
+  signatoryPhone: text('signatory_phone'),
+  /** Version of the starter quotation templates this company has received. */
+  quoteStarterVersion: integer('quote_starter_version').notNull().default(0),
   updatedAt: updatedAt(),
 });
 
@@ -323,6 +330,8 @@ export const attachment = pgTable(
 // 03 Customers and quotations
 
 const CONTRACT_TYPES = ['without_material', 'with_material', 'fixed', 'custom'] as const;
+/** A payment milestone: a percentage of the main work value or a fixed amount, with estimated days. */
+export type PaymentRow = { milestone: string; percent?: string | null; amount?: string | null; days?: number | null };
 const qty = (name: string) => numeric(name, { precision: 14, scale: 3 });
 
 export const customer = pgTable(
@@ -332,6 +341,8 @@ export const customer = pgTable(
     companyId: companyId(),
     code: text('code').notNull(),
     name: text('name').notNull(),
+    relation: text('relation'),
+    cnic: text('cnic'),
     phone: text('phone'),
     address: text('address'),
     notes: text('notes'),
@@ -368,10 +379,14 @@ export const quotation = pgTable(
     /** Work description of the main (area or fixed price) item. */
     baseDescription: text('base_description'),
     /** Numbered sections (scope, exclusions, responsibilities, terms …): [{ heading, body }]. */
-    sections: jsonb('sections').$type<{ heading: string; body: string }[]>().notNull().default(sql`'[]'::jsonb`),
+    sections: jsonb('sections').$type<{ heading: string; body: string; level?: 1 | 2; style?: 'paragraph' | 'numbered' | 'lettered' | 'bullets' }[]>().notNull().default(sql`'[]'::jsonb`),
     /** Milestones as a percentage of the total: [{ milestone, percent }]. */
-    paymentSchedule: jsonb('payment_schedule').$type<{ milestone: string; percent: string }[]>().notNull().default(sql`'[]'::jsonb`),
+    paymentSchedule: jsonb('payment_schedule').$type<PaymentRow[]>().notNull().default(sql`'[]'::jsonb`),
     templateId: uuid('template_id').references(() => quoteTemplate.id),
+    /** Area by floor: [{ description, area, rate? }]; empty = one covered area. */
+    floors: jsonb('floors').$type<{ description: string; area: string; rate?: string | null }[]>().notNull().default(sql`'[]'::jsonb`),
+    documentKind: text('document_kind', { enum: ['quotation', 'agreement'] }).notNull().default('quotation'),
+    documentTitle: text('document_title'),
     status: text('status', { enum: ['draft', 'sent', 'accepted', 'declined', 'superseded'] }).notNull().default('draft'),
     sentAt: timestamp('sent_at', { withTimezone: true }),
     decidedAt: timestamp('decided_at', { withTimezone: true }),
@@ -441,6 +456,8 @@ export const quoteClause = pgTable(
     section: text('section').notNull(),
     title: text('title').notNull(),
     body: text('body').notNull(),
+    level: integer('level').notNull().default(1),
+    style: text('style', { enum: ['paragraph', 'numbered', 'lettered', 'bullets'] }).notNull().default('paragraph'),
     sort: integer('sort').notNull().default(0),
     status: text('status', { enum: ['active', 'archived'] }).notNull().default('active'),
     createdAt: createdAt(),
@@ -460,7 +477,10 @@ export const quoteTemplate = pgTable(
     defaultRate: money('default_rate'),
     baseDescription: text('base_description'),
     validityDays: integer('validity_days'),
-    paymentSchedule: jsonb('payment_schedule').$type<{ milestone: string; percent: string }[]>().notNull().default(sql`'[]'::jsonb`),
+    paymentSchedule: jsonb('payment_schedule').$type<PaymentRow[]>().notNull().default(sql`'[]'::jsonb`),
+    floors: jsonb('floors').$type<string[]>().notNull().default(sql`'[]'::jsonb`),
+    documentKind: text('document_kind', { enum: ['quotation', 'agreement'] }).notNull().default('quotation'),
+    documentTitle: text('document_title'),
     status: text('status', { enum: ['active', 'archived'] }).notNull().default('active'),
     createdAt: createdAt(),
     updatedAt: updatedAt(),

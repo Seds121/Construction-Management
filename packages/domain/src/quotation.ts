@@ -6,7 +6,7 @@ import { Decimal, formatPKR, money } from './money';
  * quotation's own figures, so the wording always matches the numbers.
  */
 
-export const QUOTE_PLACEHOLDERS = ['rate', 'area', 'base_value', 'total', 'valid_until', 'company'] as const;
+export const QUOTE_PLACEHOLDERS = ['rate', 'area', 'base_value', 'total', 'valid_until', 'company', 'customer', 'location'] as const;
 export type QuotePlaceholder = (typeof QUOTE_PLACEHOLDERS)[number];
 
 export interface PlaceholderValues {
@@ -16,6 +16,8 @@ export interface PlaceholderValues {
   total?: string | null;
   validUntil?: string | null;
   company?: string | null;
+  customer?: string | null;
+  location?: string | null;
 }
 
 /** Shown where a placeholder has no value yet, like a blank on a printed form. */
@@ -33,7 +35,7 @@ function formatDate(v: string): string {
   return Number.isNaN(d.getTime()) ? v : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 }
 
-/** Replaces {{rate}}, {{area}}, {{base_value}}, {{total}}, {{valid_until}} and {{company}}; unknown names are left as written. */
+/** Replaces {{rate}}, {{area}}, {{base_value}}, {{total}}, {{valid_until}}, {{company}}, {{customer}} and {{location}}; unknown names are left as written. */
 export function fillPlaceholders(text: string, v: PlaceholderValues): string {
   return text.replace(/\{\{\s*([a-z_]+)\s*\}\}/g, (whole, name: string) => {
     switch (name) {
@@ -49,6 +51,10 @@ export function fillPlaceholders(text: string, v: PlaceholderValues): string {
         return v.validUntil ? formatDate(v.validUntil) : BLANK;
       case 'company':
         return v.company || BLANK;
+      case 'customer':
+        return v.customer || BLANK;
+      case 'location':
+        return v.location || BLANK;
       default:
         return whole;
     }

@@ -133,6 +133,10 @@ export class AccessLoader {
         documentFooter: companyProfile.documentFooter,
         quotationTerms: companyProfile.quotationTerms,
         aiQuotationEnabled: companyProfile.aiQuotationEnabled,
+        agreementParty: companyProfile.agreementParty,
+        signatoryName: companyProfile.signatoryName,
+        signatoryCnic: companyProfile.signatoryCnic,
+        signatoryPhone: companyProfile.signatoryPhone,
       })
       .from(company)
       .leftJoin(companyProfile, eq(companyProfile.companyId, company.id))

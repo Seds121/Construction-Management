@@ -260,7 +260,7 @@ export class ProjectsController {
           baseValue: isAreaType(q.contractType) || Number(q.baseValue) <= 0 ? null : q.baseValue,
           discount: q.discount,
           services: lines.map((l) => ({ description: l.description, calcType: l.calcType, qty: l.qty, rate: l.rate, amount: l.amount })),
-          floors: [],
+          floors: isAreaType(q.contractType) ? q.floors.map((f) => ({ description: f.description, area: f.area, rate: f.rate ?? null })) : [],
           ...(input.contract ? { scope: input.contract.scope, signedRef: input.contract.signedRef, attachmentId: input.contract.attachmentId } : {}),
         };
       } else {

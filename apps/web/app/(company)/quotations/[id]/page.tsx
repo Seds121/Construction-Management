@@ -31,7 +31,7 @@ export default function QuotationPage() {
   if (!q.data) return <Alert>{errorMessage(q.error)}</Alert>;
   const d = q.data;
   const isArea = d.contractType === 'without_material' || d.contractType === 'with_material';
-  const fill = (text: string) => fillPlaceholders(text, { rate: d.rate, area: d.coveredArea, baseValue: d.baseValue, total: d.total, validUntil: d.validUntil, company: me?.company?.name });
+  const fill = (text: string) => fillPlaceholders(text, { rate: d.rate, area: d.coveredArea, baseValue: d.baseValue, total: d.total, validUntil: d.validUntil, company: me?.company?.name, customer: d.customer.name, location: d.location });
 
   if (editing) {
     return (
@@ -95,7 +95,16 @@ export default function QuotationPage() {
         <div className="space-y-6">
           <Card title="Bill of quantities">
             <Table head={['Description of work', 'Unit', 'Calculation', 'PKR']}>
-              {(isArea || Number(d.baseValue) > 0) && (
+              {isArea &&
+                d.floors.map((f, i) => (
+                  <tr key={`f${i}`}>
+                    <td className="px-2 py-2 font-medium">{f.description}</td>
+                    <td className="px-2 py-2">SFT</td>
+                    <td className="px-2 py-2">{`${Number(f.area).toLocaleString('en-PK')} sq. ft. x ${formatPKR(f.rate ?? d.rate!)}`}</td>
+                    <td className="px-2 py-2">{formatPKR(f.amount)}</td>
+                  </tr>
+                ))}
+              {(isArea || Number(d.baseValue) > 0) && !(isArea && d.floors.length) && (
                 <tr>
                   <td className="px-2 py-2">
                     <div className="font-medium">{CONTRACT_TYPE_LABELS[d.contractType]} construction</div>
@@ -136,29 +145,36 @@ export default function QuotationPage() {
           </Card>
           {d.paymentSchedule.length > 0 && (
             <Card title="Payment schedule">
-              <Table head={['#', 'Milestone', '%', 'PKR']}>
-                {d.paymentSchedule.map((m, i) => (
-                  <tr key={i}>
-                    <td className="px-2 py-2">{i + 1}</td>
-                    <td className="px-2 py-2">{m.milestone}</td>
-                    <td className="px-2 py-2">{Number(m.percent)}%</td>
-                    <td className="px-2 py-2">{formatPKR(m.amount)}</td>
-                  </tr>
-                ))}
+              <Table head={['#', 'Milestone', '%', 'PKR', 'Days', 'Time line']}>
+                {d.paymentSchedule.map((m, i) => {
+                  const upto = d.paymentSchedule.slice(0, i + 1);
+                  const elapsed = upto.every((x) => x.days !== null) ? upto.reduce((a, x) => a + (x.days ?? 0), 0) : null;
+                  return (
+                    <tr key={i}>
+                      <td className="px-2 py-2">{i + 1}</td>
+                      <td className="px-2 py-2">{m.milestone}</td>
+                      <td className="px-2 py-2">{Number(m.percent)}%</td>
+                      <td className="px-2 py-2">{formatPKR(m.amount)}</td>
+                      <td className="px-2 py-2">{m.days ?? ''}</td>
+                      <td className="px-2 py-2">{elapsed === null ? '' : elapsed === 0 ? 'To' : `To+${elapsed} days`}</td>
+                    </tr>
+                  );
+                })}
               </Table>
             </Card>
           )}
           {(d.sections.length > 0 || d.terms) && (
             <Card title="Scope, terms and conditions">
               <div className="space-y-4">
-                {d.sections.map((s, i) => (
-                  <div key={i}>
-                    <h3 className="text-sm font-semibold text-slate-800">
-                      {i + 1}. {s.heading}
-                    </h3>
-                    <p className="mt-1 whitespace-pre-line text-sm text-slate-600">{fill(s.body)}</p>
-                  </div>
-                ))}
+                {(() => {
+                  let n = 0;
+                  return d.sections.map((s, i) => (
+                    <div key={i} className={s.level === 2 ? 'ml-6' : ''}>
+                      <h3 className="text-sm font-semibold text-slate-800">{s.level === 2 ? s.heading : `${++n}. ${s.heading}`}</h3>
+                      <p className="mt-1 whitespace-pre-line text-sm text-slate-600">{fill(s.body).replace(/^\s*\{\{\s*(value_table|payment_schedule|bank_details)\s*\}\}\s*$/gm, '[table in the PDF]')}</p>
+                    </div>
+                  ));
+                })()}
                 {d.terms && (
                   <div>
                     <h3 className="text-sm font-semibold text-slate-800">{d.sections.length ? 'Other terms' : 'Terms'}</h3>

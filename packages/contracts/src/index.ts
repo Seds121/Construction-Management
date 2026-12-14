@@ -90,6 +90,11 @@ export const CompanyProfile = z.object({
   documentFooter: z.string().nullable(),
   quotationTerms: z.string().nullable(),
   aiQuotationEnabled: z.boolean(),
+  /** How the company is described as Second Party on agreements; null = name and address. */
+  agreementParty: z.string().nullable(),
+  signatoryName: z.string().nullable(),
+  signatoryCnic: z.string().nullable(),
+  signatoryPhone: z.string().nullable(),
 });
 export type CompanyProfile = z.infer<typeof CompanyProfile>;
 
@@ -191,6 +196,10 @@ export const UpdateProfileInput = z.object({
   documentFooter: z.string().trim().max(1000).nullable().optional(),
   quotationTerms: z.string().trim().max(5000).nullable().optional(),
   aiQuotationEnabled: z.boolean().optional(),
+  agreementParty: z.string().trim().max(1000).nullable().optional(),
+  signatoryName: z.string().trim().max(120).nullable().optional(),
+  signatoryCnic: z.string().trim().max(20).nullable().optional(),
+  signatoryPhone: z.string().trim().max(30).nullable().optional(),
 });
 export type UpdateProfileInput = z.infer<typeof UpdateProfileInput>;
 
@@ -324,6 +333,9 @@ export type Attachment = z.infer<typeof Attachment>;
 export const CustomerStatus = z.enum(['active', 'archived']);
 export const CustomerInput = z.object({
   name: Text(120),
+  /** "S/o Mr. ...", "W/o Mr. ..." as written on agreements. */
+  relation: OptText(150),
+  cnic: OptText(20),
   phone: OptText(30),
   address: OptText(500),
   notes: OptText(1000),
@@ -335,6 +347,8 @@ export type UpdateCustomerInput = z.infer<typeof UpdateCustomerInput>;
 export const CustomerMinimal = z.object({ id: Id, code: z.string(), name: z.string() });
 export type CustomerMinimal = z.infer<typeof CustomerMinimal>;
 export const Customer = CustomerMinimal.extend({
+  relation: z.string().nullable(),
+  cnic: z.string().nullable(),
   phone: z.string().nullable(),
   address: z.string().nullable(),
   notes: z.string().nullable(),
@@ -380,15 +394,39 @@ const ValueFields = {
   discount: Money.nullable().optional(),
 };
 
-export const QuoteSection = z.object({ heading: Text(150), body: Text(10000) });
+export const SECTION_STYLES = ['paragraph', 'numbered', 'lettered', 'bullets'] as const;
+export const SectionStyle = z.enum(SECTION_STYLES);
+export const SECTION_STYLE_LABELS: Record<z.infer<typeof SectionStyle>, string> = { paragraph: 'Paragraph', numbered: '1. 2. 3.', lettered: 'a) b) c)', bullets: '• Bullets' };
+/**
+ * level 1 = numbered main heading (1 CONTRACT VALUE); level 2 = sub-heading written as is (a) WORK NOT INCLUDED, I. SUB STRUCTURE).
+ * Body lines become list items for numbered, lettered and bullet styles. A line may also be
+ * {{value_table}}, {{payment_schedule}} or {{bank_details}} to place those blocks there.
+ */
+export const DocumentKind = z.enum(['quotation', 'agreement']);
+export type DocumentKind = z.infer<typeof DocumentKind>;
+export const QuoteSection = z.object({
+  heading: Text(150),
+  body: z.string().trim().max(10000).default(''),
+  level: z.union([z.literal(1), z.literal(2)]).default(1),
+  style: SectionStyle.default('paragraph'),
+});
 export type QuoteSection = z.infer<typeof QuoteSection>;
-export const PaymentMilestone = z.object({ milestone: Text(200), percent: Percent });
-export type PaymentMilestone = z.infer<typeof PaymentMilestone>;
-const percentTotal = (rows: { percent: string }[]) => Math.round(rows.reduce((a, r) => a + Number(r.percent) * 100, 0));
+/** A milestone is a percentage of the main work value or a fixed amount; days = estimated days after the previous one. */
+export const PaymentMilestone = z
+  .object({
+    milestone: Text(200),
+    percent: Percent.nullable().optional(),
+    amount: PositiveMoney.nullable().optional(),
+    days: z.number().int().min(0).max(1000).nullable().optional(),
+  })
+  .refine((m) => !!m.percent !== !!m.amount, { message: 'Enter a percentage or an amount', path: ['percent'] });
+export type PaymentMilestone = z.input<typeof PaymentMilestone>;
+const percentTotal = (rows: { percent?: string | null }[]) => Math.round(rows.reduce((a, r) => a + Number(r.percent ?? 0) * 100, 0));
 export const PaymentSchedule = z
   .array(PaymentMilestone)
   .max(20)
-  .refine((rows) => rows.length === 0 || percentTotal(rows) === 10000, 'Milestone percentages must add up to 100');
+  .refine((rows) => rows.every((r) => !!r.percent) || rows.every((r) => !!r.amount), 'Use percentages for all milestones or amounts for all milestones')
+  .refine((rows) => rows.length === 0 || !rows[0]!.percent || percentTotal(rows) === 10000, 'Milestone percentages must add up to 100');
 
 /** Everything on a quotation except who and where: what templates and the AI assistant fill in. */
 export const QuotationDraftFields = {
@@ -398,9 +436,14 @@ export const QuotationDraftFields = {
   /** Work description of the main (area or fixed price) item. */
   baseDescription: OptText(4000),
   sections: z.array(QuoteSection).max(40).default([]),
-  /** Percentages of the main work value. */
+  /** Percentages of, or amounts adding up to, the main work value. */
   paymentSchedule: PaymentSchedule.default([]),
   templateId: Id.nullable().optional(),
+  /** Area by floor (Ground floor, First floor, Mumty); the covered area is their sum. */
+  floors: z.array(FloorLineInput).max(20).default([]),
+  documentKind: DocumentKind.default('quotation'),
+  /** Heading of the document; may use {{customer}} and {{location}}. */
+  documentTitle: OptText(300),
 };
 
 export const QuotationInput = z.object({
@@ -426,7 +469,7 @@ export const Quotation = z.object({
   number: z.string(),
   version: z.number(),
   supersedesId: Id.nullable(),
-  customer: CustomerMinimal,
+  customer: CustomerMinimal.extend({ relation: z.string().nullable(), cnic: z.string().nullable(), address: z.string().nullable() }),
   location: z.string(),
   contractType: ContractType,
   coveredArea: z.string().nullable(),
@@ -440,8 +483,13 @@ export const Quotation = z.object({
   baseDescription: z.string().nullable(),
   sections: z.array(QuoteSection),
   /** Amounts are computed by the server from the main work value. */
-  paymentSchedule: z.array(PaymentMilestone.extend({ amount: z.string() })),
+  paymentSchedule: z.array(z.object({ milestone: z.string(), percent: z.string(), amount: z.string(), days: z.number().nullable() })),
+  /** Whether the milestones were entered as percentages or fixed amounts. */
+  scheduleBy: z.enum(['percent', 'amount']),
   templateId: Id.nullable(),
+  floors: z.array(z.object({ description: z.string(), area: z.string(), rate: z.string().nullable(), amount: z.string() })),
+  documentKind: DocumentKind,
+  documentTitle: z.string().nullable(),
   status: QuotationStatus,
   sentAt: z.string().nullable(),
   decidedAt: z.string().nullable(),
@@ -1407,11 +1455,22 @@ export const QuoteClauseInput = z.object({
   title: Text(150),
   /** May use {{rate}}, {{area}}, {{base_value}}, {{total}}, {{valid_until}} and {{company}}. */
   body: Text(5000),
+  level: z.union([z.literal(1), z.literal(2)]).default(1),
+  style: SectionStyle.default('paragraph'),
   sort: z.number().int().min(0).max(100000).default(0),
   status: RecordStatus.optional(),
 });
 export type QuoteClauseInput = z.input<typeof QuoteClauseInput>;
-export const QuoteClause = z.object({ id: Id, section: z.string(), title: z.string(), body: z.string(), sort: z.number(), status: RecordStatus });
+export const QuoteClause = z.object({
+  id: Id,
+  section: z.string(),
+  title: z.string(),
+  body: z.string(),
+  level: z.union([z.literal(1), z.literal(2)]),
+  style: SectionStyle,
+  sort: z.number(),
+  status: RecordStatus,
+});
 export type QuoteClause = z.infer<typeof QuoteClause>;
 
 export const QuoteTemplateInput = z.object({
@@ -1421,6 +1480,10 @@ export const QuoteTemplateInput = z.object({
   baseDescription: OptText(4000),
   validityDays: z.number().int().min(1).max(365).nullable().optional(),
   paymentSchedule: PaymentSchedule.default([]),
+  /** Floor names offered on the quotation (Ground floor, First floor, Mumty). */
+  floors: z.array(Text(100)).max(20).default([]),
+  documentKind: DocumentKind.default('quotation'),
+  documentTitle: OptText(300),
   items: z.array(z.object({ itemId: Id, qty: Qty.nullable().optional() })).max(50).default([]),
   clauseIds: z.array(Id).max(100).default([]),
   status: RecordStatus.optional(),
@@ -1434,6 +1497,9 @@ export const QuoteTemplate = z.object({
   baseDescription: z.string().nullable(),
   validityDays: z.number().nullable(),
   paymentSchedule: z.array(PaymentMilestone),
+  floors: z.array(z.string()),
+  documentKind: DocumentKind,
+  documentTitle: z.string().nullable(),
   items: z.array(z.object({ itemId: Id, qty: z.string().nullable() })),
   clauseIds: z.array(Id),
   status: RecordStatus,
@@ -1462,6 +1528,9 @@ export const QuotationDraft = z.object({
   services: z.array(ServiceLineInput),
   sections: z.array(QuoteSection),
   paymentSchedule: z.array(PaymentMilestone),
+  floors: z.array(z.object({ description: z.string(), area: z.string() })),
+  documentKind: DocumentKind,
+  documentTitle: z.string().nullable(),
   validUntil: z.string().nullable(),
   templateId: Id.nullable(),
   /** Points the user must check before saving (missing rates, unclear requests …). */

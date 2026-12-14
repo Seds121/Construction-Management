@@ -1,7 +1,7 @@
 import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query, Res } from '@nestjs/common';
 import { ListQuery, type Quotation, QuotationInput, QuotationStatus } from '@seds/contracts';
-import { companyProfile, contract, customer, quotation, quotationLine, quoteTemplate, type Tx } from '@seds/db';
-import { scheduleAmounts } from '@seds/domain';
+import { companyProfile, contract, customer, type PaymentRow, quotation, quotationLine, quoteTemplate, type Tx } from '@seds/db';
+import { Decimal, money, scheduleAmounts } from '@seds/domain';
 import { and, asc, count, desc, eq, ilike, ne, or, type SQL } from 'drizzle-orm';
 import type { Response } from 'express';
 import { z } from 'zod';
@@ -35,7 +35,10 @@ export class QuotationsController {
 
   static async load(tx: Tx, companyId: string, id: string): Promise<Quotation> {
     const [row] = await tx
-      .select({ q: quotation, c: { id: customer.id, code: customer.code, name: customer.name } })
+      .select({
+        q: quotation,
+        c: { id: customer.id, code: customer.code, name: customer.name, relation: customer.relation, cnic: customer.cnic, address: customer.address },
+      })
       .from(quotation)
       .innerJoin(customer, eq(customer.id, quotation.customerId))
       .where(and(eq(quotation.id, id), eq(quotation.companyId, companyId)));
@@ -65,9 +68,16 @@ export class QuotationsController {
       validUntil: q.validUntil,
       terms: q.terms,
       baseDescription: q.baseDescription,
-      sections: q.sections,
+      sections: q.sections.map((x) => ({ heading: x.heading, body: x.body, level: x.level ?? 1, style: x.style ?? 'paragraph' })),
       paymentSchedule: QuotationsController.schedule(q),
+      scheduleBy: q.paymentSchedule.length > 0 && q.paymentSchedule.every((m) => m.amount) ? 'amount' : 'percent',
       templateId: q.templateId,
+      floors: q.floors.map((f) => {
+        const rate = f.rate ?? q.rate;
+        return { description: f.description, area: f.area, rate: f.rate ?? null, amount: rate ? money(new Decimal(f.area).times(rate)).toFixed(2) : '0.00' };
+      }),
+      documentKind: q.documentKind,
+      documentTitle: q.documentTitle,
       status: q.status,
       sentAt: q.sentAt?.toISOString() ?? null,
       decidedAt: q.decidedAt?.toISOString() ?? null,
@@ -78,11 +88,37 @@ export class QuotationsController {
     };
   }
 
-  /** Milestone amounts from the main work value (or the total when the work is priced by item lines only). */
-  static schedule(q: { baseValue: string; total: string; paymentSchedule: { milestone: string; percent: string }[] }) {
-    const basis = Number(q.baseValue) > 0 ? q.baseValue : q.total;
-    const amounts = scheduleAmounts(basis, q.paymentSchedule.map((m) => m.percent));
-    return q.paymentSchedule.map((m, i) => ({ ...m, amount: amounts[i]!.toFixed(2) }));
+  /** What the schedule is a share of: the main work value, or the total when the work is priced by item lines only. */
+  static basis(q: { baseValue: string; total: string }) {
+    return Number(q.baseValue) > 0 ? q.baseValue : q.total;
+  }
+
+  /** Milestones with both percent and amount filled in, whichever one was entered. */
+  static schedule(q: { baseValue: string; total: string; paymentSchedule: PaymentRow[] }) {
+    const basis = QuotationsController.basis(q);
+    const rows = q.paymentSchedule;
+    const days = (m: PaymentRow) => m.days ?? null;
+    if (rows.length && rows.every((m) => m.amount)) {
+      const b = new Decimal(basis);
+      return rows.map((m) => ({
+        milestone: m.milestone,
+        percent: b.gt(0) ? new Decimal(m.amount!).times(100).dividedBy(b).toDecimalPlaces(2).toFixed(2) : '0.00',
+        amount: money(m.amount!).toFixed(2),
+        days: days(m),
+      }));
+    }
+    const amounts = scheduleAmounts(basis, rows.map((m) => m.percent ?? '0'));
+    return rows.map((m, i) => ({ milestone: m.milestone, percent: m.percent ?? '0', amount: amounts[i]!.toFixed(2), days: days(m) }));
+  }
+
+  /** Fixed-amount milestones must add up to the value they are paid against. */
+  private static checkAmounts(rows: QInput['paymentSchedule'], basis: Decimal) {
+    if (!rows.length || !rows[0]!.amount) return;
+    const sum = rows.reduce((a, r) => a.plus(r.amount ?? 0), new Decimal(0));
+    if (!money(sum).eq(money(basis))) {
+      const msg = `Milestone amounts add up to ${money(sum).toFixed(2)} but the value is ${money(basis).toFixed(2)}`;
+      throw new AppError(400, 'validation_failed', msg, { paymentSchedule: [msg] });
+    }
   }
 
   private async assertTemplate(tx: Tx, companyId: string, id: string | null | undefined) {
@@ -98,15 +134,17 @@ export class QuotationsController {
 
   /** Computes and writes the value fields and lines of a quotation. */
   private async writeValue(tx: Tx, companyId: string, id: string, input: QInput) {
-    const v = value({ ...input, floors: [] });
     const area = isAreaType(input.contractType);
+    const floors = area ? input.floors : [];
+    const v = value({ ...input, floors });
+    QuotationsController.checkAmounts(input.paymentSchedule, v.base.gt(0) ? v.base : v.total);
     await tx
       .update(quotation)
       .set({
         customerId: input.customerId,
         location: input.location,
         contractType: input.contractType,
-        coveredArea: input.coveredArea ?? null,
+        coveredArea: v.coveredArea ? v.coveredArea.toString() : (input.coveredArea ?? null),
         rate: area ? (input.rate ?? null) : null,
         baseValue: v.base.toFixed(2),
         extrasValue: v.extras.toFixed(2),
@@ -118,6 +156,9 @@ export class QuotationsController {
         sections: input.sections,
         paymentSchedule: input.paymentSchedule,
         templateId: input.templateId ?? null,
+        floors: floors.map((f) => ({ description: f.description, area: f.area, rate: f.rate ?? null })),
+        documentKind: input.documentKind,
+        documentTitle: input.documentTitle ?? null,
         updatedAt: new Date(),
       })
       .where(eq(quotation.id, id));
@@ -180,7 +221,7 @@ export class QuotationsController {
         const [p] = await tx.select({ terms: companyProfile.quotationTerms }).from(companyProfile).where(eq(companyProfile.companyId, t.companyId));
         terms = p?.terms ?? null;
       }
-      const v = value({ ...input, floors: [] });
+      const v = value({ ...input, floors: isAreaType(input.contractType) ? input.floors : [] });
       const number = await nextDocumentNumber(tx, t.companyId, 'quotation');
       const [row] = await tx
         .insert(quotation)
@@ -284,6 +325,6 @@ export class QuotationsController {
       q: await QuotationsController.load(tx, t.companyId, id),
       brand: await this.documents.brand(tx, t.companyId),
     }));
-    await this.documents.send(res, format, `${q.number}${q.version > 1 ? `-rev${q.version}` : ''}`, this.documents.quotation(brand, q));
+    await this.documents.send(res, format, `${q.number}${q.version > 1 ? `-rev${q.version}` : ''}`, this.documents.quotation(brand, q), { pageNumbers: true });
   }
 }

@@ -2,8 +2,10 @@
 import {
   CONTRACT_TYPE_LABELS,
   type ContractType,
+  type DocumentKind,
   type PaymentMilestone,
   QUOTE_ITEM_KIND_LABELS,
+  SECTION_STYLE_LABELS,
   type QuoteClause,
   type QuoteItem,
   type QuoteSetup,
@@ -47,6 +49,9 @@ function TemplateEditor({ setup, initial, onDone }: { setup: QuoteSetup; initial
     defaultRate: initial?.defaultRate ?? '',
     validityDays: initial?.validityDays ? String(initial.validityDays) : '30',
     baseDescription: initial?.baseDescription ?? '',
+    documentKind: (initial?.documentKind ?? 'quotation') as DocumentKind,
+    documentTitle: initial?.documentTitle ?? '',
+    floors: (initial?.floors ?? []).join(', '),
   });
   const [items, setItems] = useState(initial?.items.map((i) => ({ itemId: i.itemId, qty: i.qty ?? '' })) ?? []);
   const [clauseIds, setClauseIds] = useState<string[]>(initial?.clauseIds ?? []);
@@ -62,6 +67,12 @@ function TemplateEditor({ setup, initial, onDone }: { setup: QuoteSetup; initial
         items: items.map((i) => ({ itemId: i.itemId, qty: n(i.qty) })),
         clauseIds,
         paymentSchedule: schedule,
+        documentKind: f.documentKind,
+        documentTitle: n(f.documentTitle),
+        floors: f.floors
+          .split(',')
+          .map((x) => x.trim())
+          .filter(Boolean),
       };
       return initial ? api.quotationSetup.updateTemplate(initial.id, body) : api.quotationSetup.createTemplate(body);
     },
@@ -99,6 +110,20 @@ function TemplateEditor({ setup, initial, onDone }: { setup: QuoteSetup; initial
       </div>
       <Field label="Description of the main work">
         <Textarea rows={3} value={f.baseDescription} onChange={(e) => setF({ ...f, baseDescription: e.target.value })} />
+      </Field>
+      <div className="grid gap-4 sm:grid-cols-[1fr_3fr]">
+        <Field label="Print as">
+          <Select value={f.documentKind} onChange={(e) => setF({ ...f, documentKind: e.target.value as DocumentKind })}>
+            <option value="quotation">Quotation</option>
+            <option value="agreement">Agreement</option>
+          </Select>
+        </Field>
+        <Field label="Document title (optional)" hint="May use {{customer}} and {{location}}." error={errs.documentTitle}>
+          <Input value={f.documentTitle} onChange={(e) => setF({ ...f, documentTitle: e.target.value })} />
+        </Field>
+      </div>
+      <Field label="Floors (optional)" hint="Comma separated, e.g. Ground Floor, First Floor, Mumty. The quotation asks for the area of each." error={errs.floors}>
+        <Input value={f.floors} onChange={(e) => setF({ ...f, floors: e.target.value })} />
       </Field>
       <div className="grid gap-6 lg:grid-cols-2">
         <div>
@@ -216,10 +241,17 @@ function ItemEditor({ setup, initial, onDone }: { setup: QuoteSetup; initial?: Q
 }
 
 function ClauseEditor({ initial, onDone }: { initial?: QuoteClause; onDone: () => void }) {
-  const [f, setF] = useState({ section: initial?.section ?? '', title: initial?.title ?? '', body: initial?.body ?? '', sort: String(initial?.sort ?? 1000) });
+  const [f, setF] = useState({
+    section: initial?.section ?? '',
+    title: initial?.title ?? '',
+    body: initial?.body ?? '',
+    sort: String(initial?.sort ?? 1000),
+    level: initial?.level ?? 1,
+    style: initial?.style ?? 'paragraph',
+  });
   const save = useMutation({
     mutationFn: () => {
-      const body = { section: f.section, title: f.title, body: f.body, sort: Number(f.sort) || 0 };
+      const body = { section: f.section, title: f.title, body: f.body, sort: Number(f.sort) || 0, level: f.level, style: f.style };
       return initial ? api.quotationSetup.updateClause(initial.id, body) : api.quotationSetup.createClause(body);
     },
     onSuccess: onDone,
@@ -244,7 +276,28 @@ function ClauseEditor({ initial, onDone }: { initial?: QuoteClause; onDone: () =
           <Input inputMode="numeric" value={f.sort} onChange={(e) => setF({ ...f, sort: e.target.value })} />
         </Field>
       </div>
-      <Field label="Text" hint="You can write {{rate}}, {{area}}, {{base_value}}, {{total}} or {{valid_until}}." error={errs.body}>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label="Heading level">
+          <Select value={f.level} onChange={(e) => setF({ ...f, level: Number(e.target.value) === 2 ? 2 : 1 })}>
+            <option value={1}>Main heading (numbered 1, 2, 3)</option>
+            <option value={2}>Sub heading (under the main heading above it)</option>
+          </Select>
+        </Field>
+        <Field label="Text style">
+          <Select value={f.style} onChange={(e) => setF({ ...f, style: e.target.value as QuoteClause['style'] })}>
+            {Object.entries(SECTION_STYLE_LABELS).map(([k, l]) => (
+              <option key={k} value={k}>
+                {l}
+              </option>
+            ))}
+          </Select>
+        </Field>
+      </div>
+      <Field
+        label="Text"
+        hint="One line per point. You can write {{rate}}, {{area}}, {{base_value}}, {{total}}, {{customer}}, {{company}} or {{valid_until}}; a line with only {{value_table}}, {{payment_schedule}} or {{bank_details}} places that table."
+        error={errs.body}
+      >
         <Textarea rows={6} value={f.body} onChange={(e) => setF({ ...f, body: e.target.value })} required />
       </Field>
       <div className="flex gap-2">
