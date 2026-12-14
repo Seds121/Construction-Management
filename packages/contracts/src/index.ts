@@ -82,6 +82,7 @@ export const CompanyProfile = z.object({
   name: z.string(),
   status: CompanyStatus,
   logoUrl: z.string().nullable(),
+  brandColor: z.string().nullable(),
   address: z.string().nullable(),
   phones: z.array(z.string()),
   email: z.string().nullable(),
@@ -178,7 +179,10 @@ export type PlatformCompany = z.infer<typeof PlatformCompany>;
 // ---------------------------------------------------------------------------
 // Company administration
 
+export const HexColor = z.string().trim().regex(/^#[0-9a-fA-F]{6}$/, 'Use a colour like #2563eb');
+
 export const UpdateProfileInput = z.object({
+  brandColor: HexColor.transform((v) => v.toLowerCase()).nullable().optional(),
   address: z.string().trim().max(500).nullable().optional(),
   phones: z.array(Phone).max(5).optional(),
   email: Email.nullable().optional(),

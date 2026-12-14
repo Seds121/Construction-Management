@@ -1,17 +1,19 @@
 'use client';
+import type { LucideIcon } from 'lucide-react';
+import { Inbox, Loader2 } from 'lucide-react';
 import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, SelectHTMLAttributes, TextareaHTMLAttributes } from 'react';
 
-const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(' ');
+export const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(' ');
 
 export function Button({ variant = 'primary', className, ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'primary' | 'secondary' | 'danger' }) {
   return (
     <button
       {...props}
       className={cx(
-        'inline-flex items-center justify-center rounded-md px-3.5 py-2 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-50',
-        variant === 'primary' && 'bg-brand-600 text-white hover:bg-brand-700',
-        variant === 'secondary' && 'border border-slate-300 bg-white text-slate-800 hover:bg-slate-50',
-        variant === 'danger' && 'bg-red-600 text-white hover:bg-red-700',
+        'inline-flex h-10 items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 disabled:cursor-not-allowed disabled:opacity-50',
+        variant === 'primary' && 'bg-brand-600 text-white shadow-sm shadow-brand-600/25 hover:brightness-110',
+        variant === 'secondary' && 'border border-slate-200 bg-surface text-slate-800 hover:bg-slate-50',
+        variant === 'danger' && 'bg-[#dc2626] text-white hover:bg-[#b91c1c]',
         className,
       )}
     />
@@ -21,27 +23,29 @@ export function Button({ variant = 'primary', className, ...props }: ButtonHTMLA
 export function Field({ label, error, hint, children }: { label: string; error?: string[] | string; hint?: string; children: ReactNode }) {
   const msg = Array.isArray(error) ? error[0] : error;
   return (
-    <label className="block space-y-1">
-      <span className="text-sm font-medium text-slate-700">{label}</span>
+    <label className="block space-y-1.5">
+      <span className="text-sm font-semibold text-slate-700">{label}</span>
       {children}
       {hint && !msg && <span className="block text-xs text-slate-500">{hint}</span>}
-      {msg && <span className="block text-xs text-red-600">{msg}</span>}
+      {msg && <span className="block text-xs font-medium text-red-600">{msg}</span>}
     </label>
   );
 }
 
-const inputClass = 'w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm shadow-sm focus:border-brand-600 focus:outline-none focus:ring-1 focus:ring-brand-600';
+const inputClass =
+  'w-full rounded-xl border border-slate-200 bg-surface px-3.5 py-2.5 text-sm text-slate-900 shadow-xs transition placeholder:text-slate-400 focus:border-brand-600 focus:outline-none focus:ring-4 focus:ring-brand-600/15';
 
 export const Input = (props: InputHTMLAttributes<HTMLInputElement>) => <input {...props} className={cx(inputClass, props.className)} />;
 export const Textarea = (props: TextareaHTMLAttributes<HTMLTextAreaElement>) => <textarea {...props} className={cx(inputClass, props.className)} />;
-export const Select = (props: SelectHTMLAttributes<HTMLSelectElement>) => <select {...props} className={cx(inputClass, props.className)} />;
+/** Native select; the `select-chevron` class (globals.css) swaps the platform arrow for one that matches the inputs. */
+export const Select = (props: SelectHTMLAttributes<HTMLSelectElement>) => <select {...props} className={cx(inputClass, 'select-chevron', props.className)} />;
 
 export function Card({ title, actions, children, className }: { title?: string; actions?: ReactNode; children: ReactNode; className?: string }) {
   return (
-    <section className={cx('rounded-lg border border-slate-200 bg-white p-5 shadow-sm', className)}>
+    <section className={cx('rounded-2xl border border-slate-200 bg-surface p-5 shadow-card md:p-6', className)}>
       {(title || actions) && (
-        <div className="mb-4 flex items-center justify-between gap-4">
-          {title && <h2 className="text-base font-semibold">{title}</h2>}
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          {title && <h2 className="text-base font-bold tracking-tight">{title}</h2>}
           {actions}
         </div>
       )}
@@ -54,10 +58,10 @@ export function Alert({ children, tone = 'error' }: { children: ReactNode; tone?
   return (
     <div
       className={cx(
-        'rounded-md px-3 py-2 text-sm',
-        tone === 'error' && 'bg-red-50 text-red-700',
-        tone === 'success' && 'bg-green-50 text-green-700',
-        tone === 'info' && 'bg-brand-50 text-brand-700',
+        'rounded-xl border px-4 py-3 text-sm',
+        tone === 'error' && 'border-red-100 bg-red-50 text-red-700',
+        tone === 'success' && 'border-green-100 bg-green-50 text-green-700',
+        tone === 'info' && 'border-brand-100 bg-brand-50 text-brand-700',
       )}
     >
       {children}
@@ -68,11 +72,11 @@ export function Alert({ children, tone = 'error' }: { children: ReactNode; tone?
 export function PageHeader({ title, subtitle, actions }: { title: string; subtitle?: string; actions?: ReactNode }) {
   return (
     <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
-        {subtitle && <p className="mt-1 text-sm text-slate-600">{subtitle}</p>}
+      <div className="min-w-0">
+        <h1 className="text-2xl font-extrabold tracking-tight md:text-[28px]">{title}</h1>
+        {subtitle && <p className="mt-1 text-sm text-slate-500">{subtitle}</p>}
       </div>
-      {actions}
+      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </div>
   );
 }
@@ -81,7 +85,7 @@ export function Badge({ children, tone = 'slate' }: { children: ReactNode; tone?
   return (
     <span
       className={cx(
-        'inline-flex shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium',
+        'inline-flex shrink-0 items-center whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold capitalize',
         tone === 'slate' && 'bg-slate-100 text-slate-700',
         tone === 'green' && 'bg-green-100 text-green-800',
         tone === 'red' && 'bg-red-100 text-red-800',
@@ -94,17 +98,22 @@ export function Badge({ children, tone = 'slate' }: { children: ReactNode; tone?
 }
 
 export function Spinner() {
-  return <div className="p-8 text-center text-sm text-slate-500">Loading…</div>;
+  return (
+    <div className="flex items-center justify-center gap-2 p-10 text-sm text-slate-500">
+      <Loader2 className="size-4 animate-spin" aria-hidden />
+      Loading…
+    </div>
+  );
 }
 
 export function Table({ head, children, empty }: { head: ReactNode[]; children: ReactNode; empty?: string }) {
   return (
-    <div className="overflow-x-auto">
-      <table className="w-full text-left text-sm">
+    <div className="overflow-x-auto rounded-xl border border-slate-200">
+      <table className="w-full text-left text-sm [&_td]:px-4 [&_td]:py-3 [&_tbody_tr]:transition-colors [&_tbody_tr:hover]:bg-slate-50">
         <thead>
-          <tr className="border-b border-slate-200 text-xs uppercase tracking-wide text-slate-500">
+          <tr className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-500">
             {head.map((h, i) => (
-              <th key={i} className="px-2 py-2 font-medium">
+              <th key={i} className="whitespace-nowrap px-4 py-2.5 font-semibold">
                 {h}
               </th>
             ))}
@@ -112,18 +121,38 @@ export function Table({ head, children, empty }: { head: ReactNode[]; children: 
         </thead>
         <tbody className="divide-y divide-slate-100">{children}</tbody>
       </table>
-      {empty && <p className="px-2 py-6 text-center text-sm text-slate-500">{empty}</p>}
+      {empty && (
+        <div className="flex flex-col items-center gap-2 border-t border-slate-100 px-5 py-10 text-center text-sm text-slate-500">
+          <Inbox className="size-8 text-slate-300" aria-hidden />
+          {empty}
+        </div>
+      )}
     </div>
   );
 }
 
-export function Stat({ label, value, tone }: { label: string; value: ReactNode; tone?: 'green' | 'red' | 'amber' }) {
+const STAT_TONE = {
+  brand: 'bg-brand-50 text-brand-600',
+  green: 'bg-green-50 text-green-700',
+  red: 'bg-red-50 text-red-700',
+  amber: 'bg-amber-50 text-amber-700',
+};
+
+export function Stat({ label, value, tone, icon: Icon, hint }: { label: string; value: ReactNode; tone?: 'green' | 'red' | 'amber'; icon?: LucideIcon; hint?: ReactNode }) {
   return (
-    <div className="rounded-md border border-slate-200 bg-white px-4 py-3">
-      <div className="text-xs uppercase tracking-wide text-slate-500">{label}</div>
-      <div className={cx('mt-1 text-lg font-semibold', tone === 'green' && 'text-green-700', tone === 'red' && 'text-red-700', tone === 'amber' && 'text-amber-700')}>
+    <div className="flex h-full flex-col gap-2 rounded-2xl border border-slate-200 bg-surface p-4 shadow-card transition hover:border-brand-600/40">
+      <div className="flex items-start justify-between gap-2">
+        <div className="text-[13px] font-medium text-slate-500">{label}</div>
+        {Icon && (
+          <span className={cx('flex size-9 shrink-0 items-center justify-center rounded-xl', STAT_TONE[tone ?? 'brand'])}>
+            <Icon className="size-[18px]" aria-hidden />
+          </span>
+        )}
+      </div>
+      <div className={cx('font-display text-xl font-extrabold tracking-tight md:text-2xl', tone === 'green' && 'text-green-700', tone === 'red' && 'text-red-700', tone === 'amber' && 'text-amber-700')}>
         {value}
       </div>
+      {hint && <div className="text-xs text-slate-500">{hint}</div>}
     </div>
   );
 }

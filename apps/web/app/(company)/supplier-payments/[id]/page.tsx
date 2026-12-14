@@ -33,7 +33,7 @@ export default function SupplierPaymentPage() {
         title={`Supplier payment ${p.number}`}
         subtitle={p.supplier.name}
         actions={
-          <a className="rounded-md border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium" href={api.url(api.supplierPayments.documentPath(p.id))} target="_blank" rel="noreferrer">
+          <a className="rounded-md border border-slate-300 bg-surface px-3.5 py-2 text-sm font-medium" href={api.url(api.supplierPayments.documentPath(p.id))} target="_blank" rel="noreferrer">
             Voucher PDF
           </a>
         }

@@ -1,12 +1,79 @@
 @import "tailwindcss";
 
+/* Dark mode follows a `dark` class on <html> (set by the theme toggle). */
+@custom-variant dark (&:where(.dark, .dark *));
+
 @theme {
-  --color-brand-50: #eef6ff;
-  --color-brand-100: #d9eaff;
-  --color-brand-600: #1d5fbf;
-  --color-brand-700: #184e9c;
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Plus Jakarta Sans Variable", "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+
+  /* Each company's accent colour comes from --brand (set from the company profile). */
+  --color-brand-50: color-mix(in oklab, var(--brand) 8%, white);
+  --color-brand-100: color-mix(in oklab, var(--brand) 16%, white);
+  --color-brand-500: color-mix(in oklab, var(--brand), white 15%);
+  --color-brand-600: var(--brand);
+  --color-brand-700: color-mix(in oklab, var(--brand), black 18%);
+
+  /* Surfaces: page background, cards and the navigation rail. */
+  --color-canvas: #f5f7fb;
+  --color-surface: #ffffff;
+  --color-rail: #0b1220;
+
+  --shadow-card: 0 1px 2px rgb(15 23 42 / 0.04), 0 4px 16px rgb(15 23 42 / 0.05);
+}
+
+:root {
+  --brand: #2563eb;
+  color-scheme: light;
+}
+
+/* Dark mode re-maps the neutral and status scales, so every screen follows without per-page dark classes. */
+.dark {
+  color-scheme: dark;
+  --color-canvas: #0a0f1c;
+  --color-surface: #111827;
+  --color-slate-50: #0f1626;
+  --color-slate-100: #172033;
+  --color-slate-200: #1f2a3d;
+  --color-slate-300: #2b3850;
+  --color-slate-400: #64748b;
+  --color-slate-500: #94a3b8;
+  --color-slate-600: #a7b3c6;
+  --color-slate-700: #cbd5e1;
+  --color-slate-800: #e2e8f0;
+  --color-slate-900: #f1f5f9;
+  --color-brand-50: color-mix(in oklab, var(--brand) 16%, #111827);
+  --color-brand-100: color-mix(in oklab, var(--brand) 26%, #111827);
+  --color-brand-700: color-mix(in oklab, var(--brand), white 40%);
+  --color-red-50: rgb(248 113 113 / 0.12);
+  --color-red-100: rgb(248 113 113 / 0.16);
+  --color-red-600: #f87171;
+  --color-red-700: #fca5a5;
+  --color-red-800: #fecaca;
+  --color-green-50: rgb(74 222 128 / 0.12);
+  --color-green-100: rgb(74 222 128 / 0.16);
+  --color-green-700: #4ade80;
+  --color-green-800: #86efac;
+  --color-amber-50: rgb(251 191 36 / 0.12);
+  --color-amber-100: rgb(251 191 36 / 0.16);
+  --color-amber-700: #fbbf24;
+  --color-amber-800: #fcd34d;
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.3);
 }
 
 body {
-  @apply bg-slate-50 text-slate-900 antialiased;
+  @apply bg-canvas font-sans text-slate-900 antialiased;
+}
+
+h1, h2, h3 {
+  font-family: var(--font-display);
+}
+
+.select-chevron {
+  appearance: none;
+  padding-right: 2.5rem;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%2394a3b8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' viewBox='0 0 24 24'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.75rem center;
+  background-size: 16px;
 }

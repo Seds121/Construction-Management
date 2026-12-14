@@ -53,7 +53,7 @@ export default function QuotationPage() {
         subtitle={`${d.customer.name} · ${d.location}`}
         actions={
           <div className="flex flex-wrap gap-2">
-            <a className="rounded-md border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium" href={api.url(api.quotations.documentPath(d.id))} target="_blank" rel="noreferrer">
+            <a className="rounded-md border border-slate-300 bg-surface px-3.5 py-2 text-sm font-medium" href={api.url(api.quotations.documentPath(d.id))} target="_blank" rel="noreferrer">
               Quotation PDF
             </a>
             {d.status === 'draft' && (
