@@ -204,6 +204,55 @@ export const PlatformCompany = z.object({
 });
 export type PlatformCompany = z.infer<typeof PlatformCompany>;
 
+/** One SEDS console action (create company, suspend, modules, logo, administrators). */
+export const PlatformActivity = z.object({
+  id: Id,
+  at: z.string(),
+  action: z.string(),
+  actorName: z.string().nullable(),
+  companyId: Id.nullable(),
+  companyName: z.string().nullable(),
+  companyCode: z.string().nullable(),
+  detail: z.unknown(),
+  ip: z.string().nullable(),
+});
+export type PlatformActivity = z.infer<typeof PlatformActivity>;
+
+export const PlatformActivityQuery = z.object({
+  companyId: Id.optional(),
+  /** Action prefix, e.g. company.update or company.admin */
+  action: z.string().trim().max(60).optional(),
+  /** Paging cursor: nextBefore from the previous page. */
+  before: z.string().regex(/^\d{4}-\d{2}-\d{2}T[\d:.]+Z~[0-9a-f-]{36}$/, 'Invalid cursor').optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(30),
+});
+export type PlatformActivityQuery = z.infer<typeof PlatformActivityQuery>;
+
+export const PlatformActivityPage = z.object({ items: z.array(PlatformActivity), nextBefore: z.string().nullable() });
+export type PlatformActivityPage = z.infer<typeof PlatformActivityPage>;
+
+/** A user's latest sign-in, for the SEDS console. */
+export const PlatformSignIn = z.object({
+  userId: Id,
+  name: z.string(),
+  isPlatformAdmin: z.boolean(),
+  companyName: z.string().nullable(),
+  at: z.string(),
+});
+export type PlatformSignIn = z.infer<typeof PlatformSignIn>;
+
+/** SEDS console home: licences, users and recent activity across all companies. No business figures. */
+export const PlatformOverview = z.object({
+  companies: z.object({ total: z.number(), active: z.number(), suspended: z.number(), expiringSoon: z.number(), expired: z.number() }),
+  users: z.object({ total: z.number(), signedInLast7Days: z.number(), openSessions: z.number() }),
+  modules: z.array(z.object({ key: ModuleKeySchema, companies: z.number() })),
+  growth: z.array(z.object({ month: z.string(), companies: z.number(), users: z.number() })),
+  perCompany: z.array(z.object({ companyId: Id, users: z.number(), lastSignInAt: z.string().nullable() })),
+  recentActivity: z.array(PlatformActivity),
+  recentSignIns: z.array(PlatformSignIn),
+});
+export type PlatformOverview = z.infer<typeof PlatformOverview>;
+
 // ---------------------------------------------------------------------------
 // Company administration
 
