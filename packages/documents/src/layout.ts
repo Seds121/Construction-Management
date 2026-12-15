@@ -19,6 +19,8 @@ export interface Brand {
   signatoryName?: string | null;
   signatoryCnic?: string | null;
   signatoryPhone?: string | null;
+  /** Company theme colour for headings and rules (#rrggbb); null keeps the standard document colours. */
+  themeColor?: string | null;
 }
 
 /** Software credit printed on every document. */
@@ -51,21 +53,22 @@ export function area(v: string | null | undefined): string {
 }
 
 const CSS = `
+  :root { --doc: #1f4e79; --doc-tint: #f0f4f8; }
   * { box-sizing: border-box; }
   body { font-family: 'Helvetica Neue', Arial, sans-serif; color: #1f2933; font-size: 12px; margin: 0; }
   .page { padding: 32px 40px; }
-  header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 3px solid #1f4e79; padding-bottom: 14px; }
+  header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 3px solid var(--doc); padding-bottom: 14px; }
   header .brand { display: flex; gap: 14px; align-items: center; }
   header img { max-height: 64px; max-width: 160px; }
-  header h1 { font-size: 20px; margin: 0; color: #1f4e79; }
+  header h1 { font-size: 20px; margin: 0; color: var(--doc); }
   header .contact { color: #52606d; font-size: 11px; line-height: 1.5; text-align: right; }
-  h2 { font-size: 15px; letter-spacing: .06em; text-transform: uppercase; margin: 22px 0 4px; color: #1f4e79; }
+  h2 { font-size: 15px; letter-spacing: .06em; text-transform: uppercase; margin: 22px 0 4px; color: var(--doc); }
   .meta { color: #52606d; margin-bottom: 14px; }
   table { width: 100%; border-collapse: collapse; margin: 10px 0; }
   th, td { padding: 7px 8px; border-bottom: 1px solid #d9e2ec; text-align: left; vertical-align: top; }
-  th { background: #f0f4f8; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: #334e68; }
+  th { background: var(--doc-tint); font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: #334e68; }
   td.num, th.num { text-align: right; white-space: nowrap; }
-  tr.total td { font-weight: 700; border-top: 2px solid #1f4e79; border-bottom: none; }
+  tr.total td { font-weight: 700; border-top: 2px solid var(--doc); border-bottom: none; }
   .kv td:first-child { width: 38%; color: #52606d; }
   .note { color: #52606d; font-size: 11px; margin-top: 18px; line-height: 1.5; }
   .stamp { display: inline-block; padding: 2px 8px; border: 2px solid #b42318; color: #b42318; font-weight: 700; text-transform: uppercase; }
@@ -73,9 +76,32 @@ const CSS = `
   footer { margin-top: 28px; border-top: 1px solid #d9e2ec; padding-top: 10px; color: #52606d; font-size: 10px; line-height: 1.5; }
 `;
 
+const HEX = /^#[0-9a-f]{6}$/i;
+
+/** Tints a #rrggbb colour toward white (amount 0 to 1). */
+function tint(hex: string, amount: number): string {
+  return `#${[1, 3, 5]
+    .map((i) => {
+      const v = parseInt(hex.slice(i, i + 2), 16);
+      return Math.round(v + (255 - v) * amount).toString(16).padStart(2, '0');
+    })
+    .join('')}`;
+}
+
+/** The company theme colour, when one is set and valid. */
+export const themeColor = (brand: Brand) => (brand.themeColor && HEX.test(brand.themeColor) ? brand.themeColor : null);
+
+/** CSS that recolours a document in the company theme; empty without one. */
+export function themeCss(brand: Brand, extra: (c: string, t: string) => string = () => ''): string {
+  const c = themeColor(brand);
+  if (!c) return '';
+  const t = tint(c, 0.9);
+  return `:root { --doc: ${c}; --doc-tint: ${t}; }${extra(c, t)}`;
+}
+
 export function layout(brand: Brand, title: string, body: string, opts: { showBank?: boolean } = {}): string {
   const contact = [brand.address, brand.phones.join(' · '), brand.email].filter(Boolean).map(esc).join('<br>');
-  return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)} · ${esc(brand.name)}</title><style>${CSS}</style></head>
+  return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)} · ${esc(brand.name)}</title><style>${CSS}${themeCss(brand)}</style></head>
 <body><div class="page">
 <header><div class="brand">${brand.logoDataUrl ? `<img src="${esc(brand.logoDataUrl)}" alt="">` : ''}<h1>${esc(brand.name)}</h1></div>
 <div class="contact">${contact}</div></header>

@@ -1,13 +1,11 @@
 'use client';
 import type { CompanyProfile } from '@seds/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import Link from 'next/link';
 import { type FormEvent, useEffect, useState } from 'react';
 import { Alert, Button, Card, Field, Input, PageHeader, Spinner, Textarea } from '@/components/ui';
 import { api, errorMessage, fieldErrors } from '@/lib/api';
 
-const DEFAULT_BRAND = '#2563eb';
-/** Suggested accents: all dark enough for white text on buttons. */
-const SWATCHES = ['#2563eb', '#4f46e5', '#7c3aed', '#0d9488', '#15803d', '#c2410c', '#be123c', '#334155'];
 
 export default function ProfilePage() {
   const qc = useQueryClient();
@@ -58,9 +56,6 @@ export default function ProfilePage() {
       setSaved(true);
     },
   });
-  const [color, setColor] = useState(DEFAULT_BRAND);
-  useEffect(() => setColor(profile?.brandColor ?? DEFAULT_BRAND), [profile?.brandColor]);
-  const brand = useMutation({ mutationFn: (c: string | null) => api.company.updateProfile({ brandColor: c }), onSuccess: refresh });
   const logo = useMutation({ mutationFn: (f: File) => api.company.uploadLogo(f, f.name), onSuccess: refresh });
 
   if (isLoading || !profile) return <Spinner />;
@@ -91,44 +86,16 @@ export default function ProfilePage() {
             {logo.error && <Alert>{errorMessage(logo.error)}</Alert>}
           </div>
         </Card>
-        <Card title="Brand colour">
-          <p className="mb-4 text-sm text-slate-500">Used for buttons, links and highlights across the web and mobile apps for everyone in your company.</p>
-          <div className="flex flex-wrap gap-2.5" role="radiogroup" aria-label="Suggested colours">
-            {SWATCHES.map((c) => (
-              <button
-                key={c}
-                type="button"
-                role="radio"
-                aria-checked={color === c}
-                aria-label={c}
-                onClick={() => setColor(c)}
-                className={`size-9 rounded-full ring-offset-2 ring-offset-surface transition ${color === c ? 'ring-2 ring-slate-900' : 'hover:scale-110'}`}
-                style={{ background: c }}
-              />
+        <Card title="Colours">
+          <p className="text-sm text-slate-500">Your company theme is worked out from the logo. Fine-tune it, and choose who sees it, on the Company theme page.</p>
+          <div className="mt-4 flex items-center gap-2">
+            {(profile.companyTheme ? [profile.companyTheme.primary, profile.companyTheme.sidebar, profile.companyTheme.accent] : []).map((c) => (
+              <span key={c} className="size-8 rounded-full border border-black/5" style={{ background: c }} aria-hidden />
             ))}
+            <Link href="/settings/theme" className="ml-auto text-sm font-semibold text-brand-700 hover:underline">
+              Open Company theme
+            </Link>
           </div>
-          <div className="mt-4 flex items-center gap-3">
-            <label className="flex items-center gap-2 text-sm text-slate-600">
-              Custom
-              <input type="color" value={color} onChange={(e) => setColor(e.target.value)} className="h-9 w-12 cursor-pointer rounded-lg border border-slate-200 bg-surface p-1" />
-            </label>
-            <span className="font-mono text-xs text-slate-500">{color}</span>
-          </div>
-          <div className="mt-5 flex flex-wrap gap-2">
-            <Button type="button" disabled={brand.isPending || color === (profile.brandColor ?? DEFAULT_BRAND)} onClick={() => brand.mutate(color === DEFAULT_BRAND ? null : color)}>
-              Save colour
-            </Button>
-            {profile.brandColor && (
-              <Button type="button" variant="secondary" disabled={brand.isPending} onClick={() => brand.mutate(null)}>
-                Reset to default
-              </Button>
-            )}
-          </div>
-          {brand.error && (
-            <div className="mt-3">
-              <Alert>{errorMessage(brand.error)}</Alert>
-            </div>
-          )}
         </Card>
         <Card title={`${profile.name} (${profile.code})`} className="lg:col-span-2 lg:row-span-2 lg:col-start-2 lg:row-start-1">
           <form onSubmit={submit} className="space-y-4">

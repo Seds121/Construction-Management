@@ -21,6 +21,7 @@ import {
   LogOut,
   type LucideIcon,
   Menu,
+  Palette,
   Package,
   PiggyBank,
   Receipt,
@@ -35,9 +36,10 @@ import {
 } from 'lucide-react';
 import { type ReactNode, useEffect, useState } from 'react';
 import { signOut } from '@/components/sign-out';
-import { ThemeToggle } from '@/components/theme-toggle';
-import { Alert, cx, Spinner } from '@/components/ui';
-import { useBrandColor } from '@/lib/theme';
+import { Splash, useSplash } from '@/components/splash';
+import { ColorThemeSwitch, ThemeToggle } from '@/components/theme-toggle';
+import { Tour } from '@/components/tour';
+import { Alert, cx } from '@/components/ui';
 import { api, errorMessage } from '@/lib/api';
 import { useCan, useMe } from '@/lib/session';
 
@@ -87,6 +89,7 @@ const NAV: { group: string; items: NavItem[] }[] = [
     group: 'Settings',
     items: [
       { href: '/settings/profile', label: 'Company profile', icon: Settings, module: 'core', permission: 'company.manage' },
+      { href: '/settings/theme', label: 'Company theme', icon: Palette, module: 'core', permission: 'company.manage' },
       { href: '/settings/users', label: 'Users', icon: UserCog, module: 'core', permission: 'user.manage' },
       { href: '/settings/roles', label: 'Roles', icon: ShieldCheck, module: 'core', permission: 'role.manage' },
       { href: '/settings/stages', label: 'Project stages', icon: ListChecks, module: 'projects', permission: 'project.create' },
@@ -113,7 +116,8 @@ export default function CompanyLayout({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const qc = useQueryClient();
   const [menuOpen, setMenuOpen] = useState(false);
-  useBrandColor(me?.company?.brandColor);
+  const splash = useSplash(isLoading);
+  const [tour, setTour] = useState(false);
 
   // Close the phone menu after navigating.
   useEffect(() => setMenuOpen(false), [pathname]);
@@ -124,7 +128,14 @@ export default function CompanyLayout({ children }: { children: ReactNode }) {
     else if (me.user.isPlatformAdmin) router.replace('/platform');
   }, [me, isLoading, router]);
 
-  if (isLoading || !me) return <Spinner />;
+  // The tour starts on a user's first visit to the dashboard, or when asked for from the welcome screen.
+  useEffect(() => {
+    if (splash || !me?.company) return;
+    const asked = new URLSearchParams(window.location.search).get('tour') === '1';
+    if (asked || (!me.user.tourDone && pathname === '/dashboard')) setTour(true);
+  }, [splash, me, pathname]);
+
+  if (splash || !me) return <Splash />;
   if (!me.company) {
     return (
       <main className="mx-auto max-w-md p-8">
@@ -189,6 +200,7 @@ export default function CompanyLayout({ children }: { children: ReactNode }) {
                   <li key={n.href}>
                     <Link
                       href={n.href}
+                      data-tour={`nav-${n.href}`}
                       aria-current={active ? 'page' : undefined}
                       className={cx(
                         'group flex items-center gap-3 rounded-xl px-3 py-2 text-sm transition',
@@ -205,6 +217,7 @@ export default function CompanyLayout({ children }: { children: ReactNode }) {
           </div>
         ))}
       </nav>
+      <ColorThemeSwitch className="mx-2 sm:hidden" />
       <div className="border-t border-white/10 pt-3">
         <div className="flex items-center gap-3 px-3 py-2">
           <div className="flex size-8 shrink-0 items-center justify-center rounded-full bg-white/10 text-xs font-bold text-white">{me.user.name.slice(0, 1).toUpperCase()}</div>
@@ -240,10 +253,19 @@ export default function CompanyLayout({ children }: { children: ReactNode }) {
           <div className="hidden flex-1 text-sm text-slate-500 md:block">
             {new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
           </div>
+          <ColorThemeSwitch className="hidden sm:flex" />
           <ThemeToggle />
         </header>
         <main className="mx-auto w-full max-w-7xl flex-1 p-4 md:p-8">{children}</main>
       </div>
+      <Tour
+        me={me}
+        start={tour}
+        onEnd={() => {
+          setTour(false);
+          if (window.location.search.includes('tour=1')) router.replace(pathname);
+        }}
+      />
     </div>
   );
 }

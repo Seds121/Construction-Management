@@ -2,6 +2,7 @@ import { Inject, Injectable, Logger, type OnApplicationShutdown } from '@nestjs/
 import type { CustomerStatement, Expense, Quotation, Receipt, Report, SalaryPayment, SupplierPayment, SupplierStatement, TeamPayment } from '@seds/contracts';
 import { company, companyProfile, type Tx } from '@seds/db';
 import { type Brand, expenseHtml, quotationHtml, reportHtml, salaryPaymentHtml, receiptHtml, statementHtml, supplierPaymentHtml, supplierStatementHtml, teamPaymentHtml } from '@seds/documents';
+import { resolveCompanyTheme } from '@seds/domain';
 import { eq } from 'drizzle-orm';
 import type { Response } from 'express';
 import { type Browser, chromium } from 'playwright-core';
@@ -38,6 +39,11 @@ export class DocumentsService implements OnApplicationShutdown {
         signatoryName: companyProfile.signatoryName,
         signatoryCnic: companyProfile.signatoryCnic,
         signatoryPhone: companyProfile.signatoryPhone,
+        brandColor: companyProfile.brandColor,
+        logoPalette: companyProfile.logoPalette,
+        themeSidebarColor: companyProfile.themeSidebarColor,
+        themeAccentColor: companyProfile.themeAccentColor,
+        themePdf: companyProfile.themePdf,
       })
       .from(company)
       .leftJoin(companyProfile, eq(companyProfile.companyId, company.id))
@@ -48,8 +54,13 @@ export class DocumentsService implements OnApplicationShutdown {
       const file = await this.storage.get(p.logoKey);
       if (file) logoDataUrl = `data:${file.contentType};base64,${file.body.toString('base64')}`;
     }
-    const { logoKey: _k, ...rest } = p;
-    return { ...rest, phones: rest.phones ?? [], logoDataUrl };
+    const { logoKey: _k, brandColor, logoPalette, themeSidebarColor, themeAccentColor, themePdf, ...rest } = p;
+    // Company documents use the company theme's main colour when the admin has it on for PDFs.
+    const theme =
+      (themePdf ?? true)
+        ? resolveCompanyTheme({ logoPalette: logoPalette ?? [], brandColor, sidebarColor: themeSidebarColor, accentColor: themeAccentColor })
+        : null;
+    return { ...rest, phones: rest.phones ?? [], logoDataUrl, themeColor: theme?.primary ?? null };
   }
 
   quotation = (brand: Brand, q: Quotation) => quotationHtml(brand, q);

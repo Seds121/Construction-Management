@@ -6,10 +6,10 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { SessionProvider, useSession } from '@/lib/session';
 import { ThemeProvider, useColors } from '@/theme';
 
-/** Theme from the phone's light/dark setting plus the signed-in company's brand colour. */
+/** Theme from the phone's light/dark setting plus the signed-in company's colours. */
 function Themed({ children }: { children: ReactNode }) {
   const { me } = useSession();
-  return <ThemeProvider brandColor={me?.company?.brandColor}>{children}</ThemeProvider>;
+  return <ThemeProvider company={me?.company}>{children}</ThemeProvider>;
 }
 
 function Screens() {

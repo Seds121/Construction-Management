@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { companyProfile, company, membership, moduleEntitlement, projectAssignment, role, rolePermission, appUser, type Tx } from '@seds/db';
 import type { Me } from '@seds/contracts';
+import { resolveCompanyTheme } from '@seds/domain';
 import { isModuleKey, isPermissionKey, type Grant, type ModuleKey } from '@seds/permissions';
 import { and, asc, eq } from 'drizzle-orm';
 import { TenantDb } from '../db/db.module';
@@ -81,18 +82,36 @@ export class AccessLoader {
     );
   }
 
+  /** The user's own welcome-screen and tour choices. */
+  async updatePrefs(userId: string, input: { welcomeHidden?: boolean; tourDone?: boolean }) {
+    const set: Partial<typeof appUser.$inferInsert> = {};
+    if (input.welcomeHidden !== undefined) set.welcomeHidden = input.welcomeHidden;
+    if (input.tourDone !== undefined) set.tourDoneAt = input.tourDone ? new Date() : null;
+    if (Object.keys(set).length === 0) return;
+    await this.tenantDb.asUser(userId, (tx) => tx.update(appUser).set(set).where(eq(appUser.id, userId)));
+  }
+
   async buildMe(userId: string, companyId: string | null): Promise<Me> {
     const memberships = await this.memberships(userId);
     const base = await this.tenantDb.asUser(userId, async (tx) => {
       const [u] = await tx
-        .select({ id: appUser.id, name: appUser.name, email: appUser.email, phone: appUser.phone, isPlatformAdmin: appUser.isPlatformAdmin })
+        .select({
+          id: appUser.id,
+          name: appUser.name,
+          email: appUser.email,
+          phone: appUser.phone,
+          isPlatformAdmin: appUser.isPlatformAdmin,
+          welcomeHidden: appUser.welcomeHidden,
+          tourDoneAt: appUser.tourDoneAt,
+        })
         .from(appUser)
         .where(eq(appUser.id, userId));
       return u;
     });
     if (!base) throw new Error('User vanished');
+    const { tourDoneAt, ...user } = base;
     const me: Me = {
-      user: base,
+      user: { ...user, tourDone: tourDoneAt !== null },
       company: null,
       role: null,
       modules: [],
@@ -137,14 +156,31 @@ export class AccessLoader {
         signatoryName: companyProfile.signatoryName,
         signatoryCnic: companyProfile.signatoryCnic,
         signatoryPhone: companyProfile.signatoryPhone,
+        logoPalette: companyProfile.logoPalette,
+        themeSidebarColor: companyProfile.themeSidebarColor,
+        themeAccentColor: companyProfile.themeAccentColor,
+        themeDefault: companyProfile.themeDefault,
+        themeUserSwitch: companyProfile.themeUserSwitch,
+        themePdf: companyProfile.themePdf,
       })
       .from(company)
       .leftJoin(companyProfile, eq(companyProfile.companyId, company.id))
       .where(eq(company.id, companyId));
     if (!p) throw new Error('Company not visible');
     const { logoKey, ...rest } = p;
+    const logoPalette = rest.logoPalette ?? [];
     return {
       ...rest,
+      logoPalette,
+      themeDefault: rest.themeDefault ?? 'company',
+      themeUserSwitch: rest.themeUserSwitch ?? true,
+      themePdf: rest.themePdf ?? true,
+      companyTheme: resolveCompanyTheme({
+        logoPalette,
+        brandColor: rest.brandColor,
+        sidebarColor: rest.themeSidebarColor,
+        accentColor: rest.themeAccentColor,
+      }),
       phones: rest.phones ?? [],
       aiQuotationEnabled: rest.aiQuotationEnabled ?? false,
       logoUrl: logoKey ? await this.storage.signedUrl(logoKey, 3600) : null,

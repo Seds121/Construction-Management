@@ -70,6 +70,15 @@ export const companyProfile = pgTable('company_profile', {
   signatoryPhone: text('signatory_phone'),
   /** Version of the starter quotation templates this company has received. */
   quoteStarterVersion: integer('quote_starter_version').notNull().default(0),
+  /** Main colours found in the logo (#rrggbb, most prominent first), refreshed on each upload. */
+  logoPalette: text('logo_palette').array().notNull().default(sql`'{}'::text[]`),
+  /** Company theme overrides; null = worked out from the logo. brand_color is the main colour. */
+  themeSidebarColor: text('theme_sidebar_color'),
+  themeAccentColor: text('theme_accent_color'),
+  /** Theme new users start with, whether users may switch, and whether PDFs use it. */
+  themeDefault: text('theme_default', { enum: ['company', 'basic'] }).notNull().default('company'),
+  themeUserSwitch: boolean('theme_user_switch').notNull().default(true),
+  themePdf: boolean('theme_pdf').notNull().default(true),
   updatedAt: updatedAt(),
 });
 
@@ -97,6 +106,10 @@ export const appUser = pgTable(
     failedLogins: integer('failed_logins').notNull().default(0),
     lockedUntil: timestamp('locked_until', { withTimezone: true }),
     lastLoginAt: timestamp('last_login_at', { withTimezone: true }),
+    /** User ticked "Don't show this again" on the welcome screen. */
+    welcomeHidden: boolean('welcome_hidden').notNull().default(false),
+    /** Finished or skipped the first-login tour. */
+    tourDoneAt: timestamp('tour_done_at', { withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

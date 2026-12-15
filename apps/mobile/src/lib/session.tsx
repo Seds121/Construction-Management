@@ -9,6 +9,10 @@ interface Session {
   signOut: () => Promise<void>;
   switchCompany: (companyId: string) => Promise<void>;
   refresh: () => Promise<void>;
+  /** True right after signing in on this screen (not when a saved session is restored). */
+  justSignedIn: boolean;
+  /** Saves the user's welcome-screen and tour choices. */
+  updatePrefs: (input: { welcomeHidden?: boolean; tourDone?: boolean }) => Promise<void>;
 }
 
 const Ctx = createContext<Session | null>(null);
@@ -16,6 +20,7 @@ const Ctx = createContext<Session | null>(null);
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [me, setMe] = useState<Me | null>(null);
   const [loading, setLoading] = useState(true);
+  const [justSignedIn, setJustSignedIn] = useState(false);
 
   const refresh = useCallback(async () => {
     if (!(await tokens.getRefresh())) {
@@ -39,15 +44,21 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       me,
       loading,
       refresh,
+      justSignedIn,
       async signIn(identifier, password) {
         const result = await api.auth.login({ identifier, password });
+        setJustSignedIn(true);
         setMe(result.me);
+      },
+      async updatePrefs(input) {
+        setMe(await api.auth.updatePrefs(input));
       },
       async signOut() {
         try {
           await api.auth.logout();
         } finally {
           await tokens.clear();
+          setJustSignedIn(false);
           setMe(null);
         }
       },
@@ -60,7 +71,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         setMe(result.me);
       },
     }),
-    [me, loading, refresh],
+    [me, loading, refresh, justSignedIn],
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

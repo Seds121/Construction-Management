@@ -7,6 +7,7 @@
  * through the token callbacks; a 401 triggers one refresh and a retry.
  */
 import type {
+  UserPrefsInput,
   CompanyDashboard,
   Employee,
   EmployeeInput,
@@ -321,6 +322,8 @@ export function createApiClient(opts: ClientOptions) {
         return result;
       },
       me: () => get<Me>('/me'),
+      /** The user's own welcome-screen and tour choices; returns the refreshed profile. */
+      updatePrefs: (input: UserPrefsInput) => post<Me>('/me/prefs', input),
     },
     platform: {
       listCompanies: () => get<PlatformCompany[]>('/platform/companies'),
@@ -345,6 +348,8 @@ export function createApiClient(opts: ClientOptions) {
         fd.append('file', file, filename);
         return post<CompanyProfile>('/company/logo', fd);
       },
+      /** Reads the logo's colours again and drops colour overrides. */
+      resetTheme: () => post<CompanyProfile>('/company/theme/reset'),
     },
     users: {
       list: () => get<CompanyUser[]>('/users'),

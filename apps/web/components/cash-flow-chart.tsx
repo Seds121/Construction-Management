@@ -1,6 +1,21 @@
 'use client';
 import { formatPKR } from '@seds/domain';
-import { useState } from 'react';
+import { type CSSProperties, useState } from 'react';
+import { useColorTheme } from '@/lib/theme';
+
+/** Hue in degrees of a #rrggbb colour. */
+function hue(hex: string) {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255) as [number, number, number];
+  const max = Math.max(r, g, b);
+  const d = max - Math.min(r, g, b);
+  if (d === 0) return -1;
+  const h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return (h * 60 + 360) % 360;
+}
+const clashesWithOrange = (hex: string) => {
+  const h = hue(hex);
+  return h >= 0 && (h < 50 || h > 330);
+};
 
 export interface CashFlowMonth {
   /** First day of the month, YYYY-MM-01. */
@@ -9,9 +24,12 @@ export interface CashFlowMonth {
   moneyOut: string;
 }
 
-/** Fixed series colours, checked for colour-blind separation in light and dark mode (not the company accent). */
+/**
+ * Money in follows the theme's main colour; money out stays orange. If a company's
+ * main colour is itself orange or red, money in falls back to blue so the two stay apart.
+ */
 const SERIES = [
-  { key: 'moneyIn' as const, label: 'Money in', className: 'fill-[#2563eb] dark:fill-[#3b82f6]', swatch: 'bg-[#2563eb] dark:bg-[#3b82f6]' },
+  { key: 'moneyIn' as const, label: 'Money in', className: 'fill-[var(--chart-in)]', swatch: 'bg-[var(--chart-in)]' },
   { key: 'moneyOut' as const, label: 'Money out', className: 'fill-[#ea580c]', swatch: 'bg-[#ea580c]' },
 ];
 
@@ -46,9 +64,11 @@ export function CashFlowChart({ months }: { months: CashFlowMonth[] }) {
   const y = (v: number) => PAD.top + plotH - (v / max) * plotH;
   const ticks = [0, 0.25, 0.5, 0.75, 1].map((f) => f * max);
   const h = hover === null ? null : months[hover];
+  const { theme } = useColorTheme();
+  const moneyIn = clashesWithOrange(theme.primary) ? '#2563eb' : theme.primary;
 
   return (
-    <div>
+    <div style={{ '--chart-in': moneyIn } as CSSProperties}>
       <div className="mb-3 flex flex-wrap gap-4 text-xs text-slate-500" aria-hidden>
         {SERIES.map((s) => (
           <span key={s.key} className="flex items-center gap-1.5">
